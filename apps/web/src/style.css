@@ -111,3 +111,44 @@ button{letter-spacing:.01em}
 .feature-card small{opacity:1;color:var(--color-muted);font-size:11px;line-height:1.6}
 .feature-card strong{color:var(--color-cta);font-weight:600;font-size:11px}
 .feature-card .feature-art{opacity:.09}
+
+/* === 免密多角色体验与顶栏一键切换 === */
+.login-form-panel{align-items:flex-start;padding:36px 40px}
+.login-form-panel .login-form{max-width:540px;margin:auto 0}
+.login-form-panel .login-form>p{margin-bottom:20px}
+.quick-role-box{background:#FAF6F3;border:1px solid var(--color-border);border-radius:14px;padding:14px;margin-bottom:18px}
+.quick-role-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:11px}
+.quick-role-head span{font-size:13px;font-weight:600;color:var(--color-text)}
+.quick-role-head small{font-size:11px;color:var(--color-muted)}
+.quick-role-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.quick-role-card{background:#fff;color:var(--color-text);border:1px solid var(--color-border);border-radius:10px;padding:10px 12px;justify-content:space-between;gap:8px;text-align:left}
+.quick-role-card:hover{background:#FDF9F7;border-color:#D8B7B3;filter:none}
+.quick-role-card:last-child{grid-column:1/-1}
+.quick-role-icon{width:32px;height:32px;border-radius:9px;background:#F8EEEC;color:var(--color-cta);display:flex;align-items:center;justify-content:center;flex:none}
+.quick-role-text{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left}
+.quick-role-text b{font-size:12.5px;font-weight:600;color:var(--color-text);white-space:nowrap}
+.quick-role-text small{display:block;font-size:11px;font-weight:400;color:var(--color-muted);line-height:1.4}
+.login-divider{display:flex;align-items:center;gap:12px;color:var(--color-muted);font-size:11px;margin-bottom:16px}
+.login-divider::before,.login-divider::after{content:'';flex:1;height:1px;background:var(--color-border)}
+.login-form-panel .login-form label{margin-bottom:12px;font-size:12.5px;color:var(--color-muted)}
+.login-form-panel .login-form input,.login-form-panel .login-form select{padding:10px 12px}
+.login-form-panel .login-notice{margin-top:18px}
+.role-switcher{position:relative}
+.role-switch-btn{background:#F7F1EE;color:var(--color-cta);border:1px solid #E8D6D1;padding:5px 11px;font-size:12px;font-weight:600;border-radius:999px;gap:6px}
+.role-switch-btn:hover{background:#F1E5E1;filter:none}
+.switch-caret{font-style:normal;font-size:12px;line-height:1;opacity:.8}
+.role-menu-backdrop{position:fixed;inset:0;z-index:1000;background:transparent}
+.role-menu{position:absolute;right:0;top:calc(100% + 10px);width:272px;background:#fff;border:1px solid var(--color-border);border-radius:12px;box-shadow:0 14px 36px rgba(43,35,32,.12);padding:10px;z-index:1001}
+.role-menu>p{font-size:11px;color:var(--color-muted);padding:4px 8px 8px;letter-spacing:.05em}
+.role-menu button{width:100%;background:transparent;color:var(--color-text);justify-content:space-between;text-align:left;padding:9px 10px;border-radius:8px;font-weight:400}
+.role-menu button:hover{background:#FAF6F3;filter:none}
+.role-menu button.active{background:#F9EEEB}
+.role-menu button b{font-size:13px;font-weight:600}
+.role-menu small{display:block;color:var(--color-muted);font-size:11px;margin-top:2px}
+.role-menu em{font-style:normal;font-size:11px;color:var(--color-cta);font-weight:600}
+@media(max-width:750px){
+ .login-form-panel{padding:24px 20px 40px}
+ .quick-role-grid{grid-template-columns:1fr}
+ .quick-role-card:last-child{grid-column:auto}
+ .topbar-right .role-switch-btn{padding:4px 8px;font-size:11px}
+}
