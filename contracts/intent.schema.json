@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "栖屿 · 首期对话意图 v1（交接建议）",
+  "description": "只表示本轮新意图。服务端决定身份、时间解释、可售项目、时段、权益与许可。不得输出价格、预约号、实际状态或要执行的写操作。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "intent",
+    "changes",
+    "flags"
+  ],
+  "properties": {
+    "intent": {
+      "enum": [
+        "match",
+        "revise",
+        "benefits",
+        "information",
+        "handoff",
+        "clarify",
+        "unsupported"
+      ]
+    },
+    "changes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "只返回本轮明确新增、纠正或清除的条件。缺省保留原值，显式 null 仅表示顾客要求清除可选条件。",
+      "properties": {
+        "dateText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "保留日期原文，例如周五；由服务端按门店时区解析。"
+        },
+        "arrivalText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "到店时间原文，不含星期"
+        },
+        "leaveText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "最迟离店原文；不能与到店时间互换"
+        },
+        "serviceText": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "staffText": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "budgetFen": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "人民币分，0 是零另付上限。不是报价或已付款项。"
+        },
+        "allowExistingCard": {
+          "type": "boolean",
+          "description": "是否允许使用已有次卡；不办卡不代表不用存量次卡。"
+        },
+        "allowCardSale": {
+          "type": "boolean",
+          "description": "拒绝推销新卡时为 false。该字段不产生营销许可，也不提供开卡能力。"
+        }
+      }
+    },
+    "flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "complaint",
+          "discomfort",
+          "human_requested",
+          "marketing_opt_out",
+          "service_opt_out",
+          "unclear_time",
+          "unsupported_service",
+          "no_booking",
+          "other_write_request"
+        ]
+      }
+    }
+  }
+}

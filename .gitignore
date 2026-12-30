@@ -1,0 +1,11 @@
+.env
+*.local
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+*.egg-info/
+.codex/conventions/dev-profile.md
+runtime/
+delivery/
+.workbuddy/

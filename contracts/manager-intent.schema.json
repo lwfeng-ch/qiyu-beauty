@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "栖屿 · 经营端一句话经营本轮意图 v1（交接建议）",
+  "description": "只提取本轮原话。服务端结合当前登录身份、门店、会话和任务核实指代、权限、档期与草案版本。任何模型字段均不能作为身份凭据、代约授权、价格、执行指令或处理结果。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent", "changes", "flags"],
+  "properties": {
+    "intent": {
+      "enum": ["benefits", "profile", "availability", "draft_booking", "revise", "task_status", "cancel_task", "request_review", "clarify", "unsupported"],
+      "description": "benefits、profile 和 availability 分别查本店权益、顾客档案和空档。draft_booking 仅拟代约草案，revise 仅改未提交的草案。task_status 和 cancel_task 只指当前任务。request_review 只请求展示核对弹窗。clarify 追问缺失条件，unsupported 引导至支持范围。"
+    },
+    "changes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "只含本轮新增或纠正的原文片段。缺省表示未提及。姓名与指代二选一，不补写上轮姓名。仅 revise 的 staffText 可用 null 表示明确不再指定美容师。",
+      "properties": {
+        "customerText": {"$ref": "#/definitions/text"},
+        "referenceText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "\\S",
+          "description": "例如“她”或“刚才那位”。只能由服务端在当前门店、会话和权限范围内唯一解析，否则澄清。"
+        },
+        "dateText": {"$ref": "#/definitions/text"},
+        "arrivalText": {"$ref": "#/definitions/text"},
+        "existingCardText": {"$ref": "#/definitions/text", "description": "只提取对使用已有次卡的原话。不得据此扣次或指定可信卡号。"},
+        "serviceText": {"$ref": "#/definitions/text"},
+        "staffText": {"anyOf": [{"$ref": "#/definitions/text"}, {"type": "null"}]}
+      },
+      "not": {"properties": {"customerText": true, "referenceText": true}, "required": ["customerText", "referenceText"]}
+    },
+    "flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["unclear_customer", "unclear_time", "ambiguous_reference", "unsupported_scope"]}
+    }
+  },
+  "definitions": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S"},
+    "noChanges": {"type": "object", "maxProperties": 0}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"intent": {"enum": ["benefits", "profile", "draft_booking"]}}},
+      "then": {
+        "properties": {
+          "changes": {
+            "type": "object",
+            "anyOf": [
+              {"properties": {"customerText": true}, "required": ["customerText"]},
+              {"properties": {"referenceText": true}, "required": ["referenceText"]}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"intent": {"enum": ["benefits", "profile"]}}},
+      "then": {
+        "properties": {
+          "changes": {
+            "type": "object",
+            "propertyNames": {"enum": ["customerText", "referenceText", "serviceText"]}
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"intent": {"const": "revise"}}},
+      "then": {"properties": {"changes": {"type": "object", "minProperties": 1}}},
+      "else": {"properties": {"changes": {"type": "object", "properties": {"staffText": {"type": "string"}}}}}
+    },
+    {
+      "if": {"properties": {"intent": {"enum": ["task_status", "cancel_task", "request_review", "unsupported"]}}},
+      "then": {"properties": {"changes": {"$ref": "#/definitions/noChanges"}}}
+    },
+    {
+      "if": {"properties": {"intent": {"const": "unsupported"}}},
+      "then": {"properties": {"flags": {"const": ["unsupported_scope"]}}},
+      "else": {
+        "if": {"properties": {"intent": {"const": "clarify"}}},
+        "then": {"properties": {"flags": {"type": "array", "minItems": 1, "items": {"not": {"const": "unsupported_scope"}}}}},
+        "else": {"properties": {"flags": {"const": []}}}
+      }
+    }
+  ]
+}

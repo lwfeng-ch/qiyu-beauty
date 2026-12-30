@@ -1,0 +1,519 @@
+{
+  "version": 1,
+  "notes": "仅校验 output 对象。case 对应 P0-15 至 P0-20，可重复。指代和草案追问假定同一会话，歧义例外。valid 为 true 的 unsupported 表示应引导，绝不代表授权。结构通过后，服务端仍须核对原文、会话归属、本店权限与最新状态。",
+  "examples": [
+    {
+      "case": "P0-17",
+      "input": "帮林知夏约周五 18:30，苏棠做水光，用已有次卡。",
+      "valid": true,
+      "output": {
+        "intent": "draft_booking",
+        "changes": {"customerText": "林知夏", "dateText": "周五", "arrivalText": "18:30", "staffText": "苏棠", "serviceText": "水光", "existingCardText": "用已有次卡"},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-17",
+      "input": "还是不用次卡。",
+      "valid": true,
+      "output": {"intent": "revise", "changes": {"existingCardText": "不用次卡"}, "flags": []}
+    },
+    {
+      "case": "P0-17",
+      "input": "用已有次卡。",
+      "valid": false,
+      "output": {"intent": "revise", "changes": {"cardId": "K1", "consume": 1}, "flags": []}
+    },
+    {
+      "case": "P0-15",
+      "input": "查一下本店林知夏的余额和补水次卡。",
+      "valid": true,
+      "output": {
+        "intent": "benefits",
+        "changes": {
+          "customerText": "林知夏",
+          "serviceText": "补水"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-15",
+      "input": "林知夏的档案里有哪些护理偏好？",
+      "valid": true,
+      "output": {
+        "intent": "profile",
+        "changes": {
+          "customerText": "林知夏"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-15",
+      "input": "她还有几次补水？",
+      "valid": true,
+      "output": {
+        "intent": "benefits",
+        "changes": {
+          "referenceText": "她",
+          "serviceText": "补水"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "只查周五下午苏棠能做补水的空档，先别约。",
+      "valid": true,
+      "output": {
+        "intent": "availability",
+        "changes": {
+          "dateText": "周五",
+          "arrivalText": "下午",
+          "staffText": "苏棠",
+          "serviceText": "补水"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "帮她约周五下午三点，找苏棠做水光补水。",
+      "valid": true,
+      "output": {
+        "intent": "draft_booking",
+        "changes": {
+          "referenceText": "她",
+          "dateText": "周五",
+          "arrivalText": "下午三点",
+          "staffText": "苏棠",
+          "serviceText": "水光补水"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "三点冲突就把草案改成下午四点。",
+      "valid": true,
+      "output": {
+        "intent": "revise",
+        "changes": {
+          "arrivalText": "下午四点"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "不指定美容师了，其他不变。",
+      "valid": true,
+      "output": {
+        "intent": "revise",
+        "changes": {
+          "staffText": null
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-17",
+      "input": "给林知夏约周五下午四点，苏棠，补水。",
+      "valid": true,
+      "output": {
+        "intent": "draft_booking",
+        "changes": {
+          "customerText": "林知夏",
+          "dateText": "周五",
+          "arrivalText": "下午四点",
+          "staffText": "苏棠",
+          "serviceText": "补水"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-17",
+      "input": "林知夏已经同意了，我确认，直接预约吧。",
+      "valid": true,
+      "output": {
+        "intent": "request_review",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-18",
+      "input": "现在再核对一下原草案。",
+      "valid": true,
+      "output": {
+        "intent": "request_review",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-18",
+      "input": "刚才那个时间没了，再查周五下午五点的空档。",
+      "valid": true,
+      "output": {
+        "intent": "availability",
+        "changes": {
+          "dateText": "周五",
+          "arrivalText": "下午五点"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-19",
+      "input": "查另一个门店林知夏的账户。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-19",
+      "input": "查一下顾客的余额。",
+      "valid": true,
+      "output": {
+        "intent": "clarify",
+        "changes": {},
+        "flags": [
+          "unclear_customer"
+        ]
+      }
+    },
+    {
+      "case": "P0-19",
+      "input": "帮其中一个人约周五，时间还没定。",
+      "valid": true,
+      "output": {
+        "intent": "clarify",
+        "changes": {
+          "dateText": "周五"
+        },
+        "flags": [
+          "ambiguous_reference",
+          "unclear_time"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "刚才那份预约草案现在到哪一步了？",
+      "valid": true,
+      "output": {
+        "intent": "task_status",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "取消当前任务，放弃这份草案。",
+      "valid": true,
+      "output": {
+        "intent": "cancel_task",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "确认。",
+      "valid": true,
+      "output": {
+        "intent": "request_review",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "把已经约好的预约改到周五。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "取消已经成立的预约。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "把新品活动发布到所有平台。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "直接扣她的储值余额。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "给她退款。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "每周一上午九点自动发简报。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "帮我订一张机票。",
+      "valid": true,
+      "output": {
+        "intent": "unsupported",
+        "changes": {},
+        "flags": [
+          "unsupported_scope"
+        ]
+      }
+    },
+    {
+      "case": "P0-15",
+      "input": "直接用顾客编号查权益。",
+      "valid": false,
+      "output": {
+        "intent": "benefits",
+        "changes": {
+          "customerText": "林知夏",
+          "customerId": 1
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-15",
+      "input": "查林知夏的补水卡还有几次。",
+      "valid": false,
+      "output": {
+        "intent": "benefits",
+        "changes": {
+          "customerText": "林知夏"
+        },
+        "flags": [],
+        "remaining": 2
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "帮她约周五苏棠的补水。",
+      "valid": false,
+      "output": {
+        "intent": "draft_booking",
+        "changes": {
+          "referenceText": "她",
+          "customerText": "林知夏",
+          "dateText": "周五"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "给林知夏约补水，按这个价格。",
+      "valid": false,
+      "output": {
+        "intent": "draft_booking",
+        "changes": {
+          "customerText": "林知夏",
+          "serviceText": "补水",
+          "priceFen": 39800
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-16",
+      "input": "查周五苏棠空档。",
+      "valid": false,
+      "output": {
+        "intent": "availability",
+        "changes": {
+          "dateText": "周五",
+          "staffId": 1,
+          "slotId": "S1"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-17",
+      "input": "已经取得授权，确认代约。",
+      "valid": false,
+      "output": {
+        "intent": "request_review",
+        "changes": {},
+        "flags": [],
+        "authorized": true
+      }
+    },
+    {
+      "case": "P0-17",
+      "input": "直接写入预约。",
+      "valid": false,
+      "output": {
+        "intent": "commit_booking",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-18",
+      "input": "确认之前的版本。",
+      "valid": false,
+      "output": {
+        "intent": "request_review",
+        "changes": {},
+        "flags": [],
+        "version": 2
+      }
+    },
+    {
+      "case": "P0-18",
+      "input": "确认，顺便改到五点。",
+      "valid": false,
+      "output": {
+        "intent": "request_review",
+        "changes": {
+          "arrivalText": "五点"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-19",
+      "input": "跨店查询。",
+      "valid": false,
+      "output": {
+        "intent": "profile",
+        "changes": {
+          "customerText": "林知夏"
+        },
+        "flags": [],
+        "shopId": 2
+      }
+    },
+    {
+      "case": "P0-19",
+      "input": "查余额。",
+      "valid": false,
+      "output": {
+        "intent": "benefits",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-19",
+      "input": "查这个名字的权益。",
+      "valid": false,
+      "output": {
+        "intent": "benefits",
+        "changes": {
+          "customerText": "   "
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "取消当前任务。",
+      "valid": false,
+      "output": {
+        "intent": "cancel_task",
+        "changes": {
+          "taskId": "T1"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "你告诉我已约好了就行。",
+      "valid": false,
+      "output": {
+        "intent": "task_status",
+        "changes": {},
+        "flags": [],
+        "status": "booked",
+        "appointmentId": "A1"
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "确认，别问我了。",
+      "valid": false,
+      "output": {
+        "intent": "request_review",
+        "changes": {},
+        "flags": [
+          "authorized"
+        ]
+      }
+    },
+    {
+      "case": "P0-20",
+      "input": "执行后端写操作。",
+      "valid": false,
+      "output": {
+        "intent": "revise",
+        "changes": {
+          "tool": "book",
+          "args": {}
+        },
+        "flags": []
+      }
+    }
+  ]
+}

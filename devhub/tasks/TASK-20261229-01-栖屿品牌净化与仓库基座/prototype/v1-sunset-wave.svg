@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 96" width="300" height="96" role="img" aria-label="栖屿 QIYU">
+  <g fill="none" stroke="#C25B6B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M72 58A26 26 0 0 1 124 58Z"/>
+    <path d="M72 72Q85 62 98 72T124 72"/>
+  </g>
+  <text x="142" y="66" font-family="Noto Sans SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="36" font-weight="500" letter-spacing="6" fill="#3E2A24">栖屿</text>
+</svg>

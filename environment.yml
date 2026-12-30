@@ -1,0 +1,7 @@
+name: qiyu
+channels: [conda-forge, defaults]
+dependencies:
+  - python=3.12
+  - postgresql=19
+  - tzdata
+  - pip

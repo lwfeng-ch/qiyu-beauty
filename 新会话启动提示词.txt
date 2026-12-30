@@ -1,0 +1,1 @@
+请先读取本仓库根目录的 AGENTS.md、docs/05-工程实施.md、devhub/项目规范.md 与 devhub/流程契约.md，再查看当前未完成的变更单（devhub/tasks/ 下的 task-info.md 的 L0 与 D4），从上次断点继续。项目品牌为「栖屿美业智能经营系统」（英文 QIYU，代码前缀 qiyu，公司「栖屿科技」）。

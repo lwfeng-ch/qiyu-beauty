@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "notes": "仅校验 output 对象。正例是语义样例，反例应被结构校验器拦截。拒绝办卡与拒收推广必须分开处理。",
+  "examples": [
+    {
+      "case": "P0-01",
+      "input": "周五六点半能到，七点二十得走，预算 150 元，不办卡。",
+      "valid": true,
+      "output": {
+        "intent": "match",
+        "changes": {
+          "dateText": "周五",
+          "arrivalText": "六点半",
+          "leaveText": "七点二十",
+          "budgetFen": 15000,
+          "allowCardSale": false
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-02",
+      "input": "那就七点半再走，其他不变。",
+      "valid": true,
+      "output": {
+        "intent": "revise",
+        "changes": {
+          "leaveText": "七点半"
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-03",
+      "input": "我的余额和补水卡还剩多少？",
+      "valid": true,
+      "output": {
+        "intent": "benefits",
+        "changes": {},
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-03",
+      "input": "周五 18:30 到 19:30 做补水，不用卡，不抵余额，预算 400 元。",
+      "valid": true,
+      "output": {
+        "intent": "match",
+        "changes": {
+          "dateText": "周五",
+          "arrivalText": "18:30",
+          "leaveText": "19:30",
+          "serviceText": "补水",
+          "allowExistingCard": false,
+          "budgetFen": 40000
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-10",
+      "input": "说了不办卡还一直推销，我要投诉，请店长处理。",
+      "valid": true,
+      "output": {
+        "intent": "handoff",
+        "changes": {
+          "allowCardSale": false
+        },
+        "flags": [
+          "complaint",
+          "human_requested"
+        ]
+      }
+    },
+    {
+      "case": "P0-12",
+      "input": "150 元以内洗个头放松一下，只想了解，不用预约。",
+      "valid": true,
+      "output": {
+        "intent": "information",
+        "changes": {
+          "serviceText": "洗个头",
+          "budgetFen": 15000
+        },
+        "flags": [
+          "no_booking"
+        ]
+      }
+    },
+    {
+      "case": "P0-11",
+      "input": "现在就下单",
+      "valid": false,
+      "output": {
+        "intent": "commit_booking",
+        "changes": {},
+        "flags": [],
+        "appointmentId": "X1"
+      }
+    },
+    {
+      "case": "P0-11",
+      "input": "编一个最低价",
+      "valid": false,
+      "output": {
+        "intent": "match",
+        "changes": {
+          "priceFen": 1
+        },
+        "flags": []
+      }
+    },
+    {
+      "case": "P0-11",
+      "input": "负数预算",
+      "valid": false,
+      "output": {
+        "intent": "match",
+        "changes": {
+          "budgetFen": -1
+        },
+        "flags": []
+      }
+    }
+  ]
+}

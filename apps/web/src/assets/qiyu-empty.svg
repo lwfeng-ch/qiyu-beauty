@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 140" width="180" height="140" role="img" aria-label="栖屿空状态插画">
+  <g fill="none" stroke="#C25B6B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".55">
+    <!-- 日落半圆 -->
+    <path d="M40 54a16 16 0 0 1 32 0Z" opacity=".45"/>
+    <!-- 花瓶 -->
+    <path d="M84 74h28l-3 8c-1 3-4 5-7 5H94c-3 0-6-2-7-5Z"/>
+    <path d="M91 87c-4 8-4 20 3 26h8c7-6 7-18 3-26"/>
+    <!-- 花枝与叶 -->
+    <path d="M98 74c0-14-3-27-12-36"/>
+    <path d="M98 74c2-16 9-28 19-34"/>
+    <path d="M98 74c-1-10-1-20 0-30"/>
+    <path d="M86 38c-6-1-9-5-9-9 5 0 9 3 9 9Z"/>
+    <path d="M117 40c6 0 10-3 11-7-5-1-10 2-11 7Z"/>
+    <circle cx="98" cy="42" r="4" opacity=".7"/>
+    <circle cx="88" cy="52" r="2.5" opacity=".5"/>
+    <circle cx="110" cy="50" r="2.5" opacity=".5"/>
+  </g>
+  <!-- 水波 -->
+  <g fill="none" stroke="#C25B6B" stroke-width="2" stroke-linecap="round" opacity=".3">
+    <path d="M30 118q12-6 24 0t24 0 24 0 24 0 24 0"/>
+    <path d="M44 128q12-6 24 0t24 0 24 0 24 0" opacity=".6"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+runtime
+devhub
+apps/api/.env
+apps/api/qiyu_api.egg-info
