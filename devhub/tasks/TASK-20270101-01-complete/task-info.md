@@ -132,4 +132,4 @@ operation_records 主键 id，门店 store、类型 kind、操作者 actor、对
 | 预约现场 | 390px 顾客路径已走通：项目详情 → 查空档 → 选择时段 → 预约核对单。核对单展示门店、办理人、项目、时间、美容师、床位与预计另付，未在评估阶段提交真实预约；“我的预约 → 让栖屿帮我查档”已改为回到 AI 顾问并带入日期，不再把顾客送回传统表单。 |
 | 启动脚本 | `scripts/start-demo.ps1 -Assistant -SkipFlow` 已验证，优先复用 `8030/5190`，自动检查 `/copilot/turn`，不终止已有兼容服务。 |
 | 本机记录 | README、docs/08-栖屿助手体验.md、本单 D4/E5 已回写；当前使用虚构演示数据。 |
-| GitHub | 已提交 `2e59e5e` 并推送到 `origin/main`，远端 `main` 与本机 HEAD 一致。 |
+| GitHub | 已提交 `2e59e5e`、`8f47488` 和 `34ec075` 并推送到 `origin/main`，远端 `main` 与本机 HEAD 一致。 |
