@@ -41,21 +41,15 @@ def seed_defaults(s):
         if not row:
             s.add(RoleMapping(id=key, name=spec['name'], target_role=spec['targetRole'],
                               permissions=perms, active=True, data={'default': True}))
-        elif (row.data or {}).get('default') and (
-                list(row.permissions or []) != perms or row.name != spec['name']
-                or row.target_role != spec['targetRole'] or not row.active):
-            row.name = spec['name']
-            row.target_role = spec['targetRole']
-            row.permissions = perms
-            row.active = True
+        # Do not overwrite a deliberate restriction or re-enable an inactive role.
     s.flush()
 
 
 def mapping(s, code):
     row = s.get(RoleMapping, code) if s is not None else None
-    if row and row.active:
+    if row:
         return {'id': row.id, 'name': row.name, 'targetRole': row.target_role,
-                'permissions': list(row.permissions or []), 'active': row.active}
+                'permissions': list(row.permissions or []) if row.active else [], 'active': row.active}
     spec = DEFAULTS.get(code)
     if not spec:
         return None
@@ -64,6 +58,9 @@ def mapping(s, code):
 
 
 def role_code(person):
+    if (person.role == 'manager' and not getattr(person,'role_code',None)
+            and getattr(person,'can_manage_access',None) is False):
+        return 'readonly'
     return getattr(person, 'role_code', None) or LEGACY.get(person.role, 'customer')
 
 
@@ -71,7 +68,12 @@ def permissions_for(person, s=None):
     spec = mapping(s, role_code(person)) if s is not None else None
     if spec is None:
         spec = DEFAULTS.get(role_code(person)) or DEFAULTS['customer']
-    return list(spec['permissions'])
+    granted = list(spec['permissions'])
+    if (role_code(person) == 'front_desk'
+            and (getattr(person, 'data', None) or {}).get('receptionReply') is True
+            and 'reception.view' in granted and 'reception.reply' not in granted):
+        granted.append('reception.reply')
+    return granted
 
 
 def has_permission(person, code, s=None):

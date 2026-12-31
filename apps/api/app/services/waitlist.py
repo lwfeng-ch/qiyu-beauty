@@ -52,6 +52,8 @@ def view(row):
     return {'id': row.id, 'store': row.store, 'customer': row.customer, 'customerName': data.get('customerName'),
             'serviceId': row.service_id, 'serviceName': data.get('serviceName'),
             'staffId': row.staff_id, 'wantDate': row.want_date, 'startTime': row.start_time,
+            'earliest': data.get('earliest'), 'latest': data.get('latest'),
+            'matchedAppointment': data.get('matchedAppointment'),
             'status': row.status, 'note': data.get('note'), 'revision': row.revision,
             'createdAt': row.created_at.isoformat() if row.created_at else None}
 
@@ -82,7 +84,7 @@ def create(s, actor, body):
         AppointmentWaitlist.service_id == service.id, AppointmentWaitlist.want_date == want_date,
         AppointmentWaitlist.start_time == start_time, AppointmentWaitlist.status == 'waiting')
     query = query.where(AppointmentWaitlist.staff_id == staff_id) if staff_id else query.where(AppointmentWaitlist.staff_id.is_(None))
-    same = s.scalar(query)
+    same = next((item for item in s.scalars(query) if not item.data.get('earliest')), None)
     if same:
         return view(same)
     row = AppointmentWaitlist(id=wid, store=actor.store, customer=customer.id, service_id=service.id,
@@ -103,6 +105,13 @@ def cancel(s, actor, wid, body):
     row = s.get(AppointmentWaitlist, wid)
     if not row or row.store != actor.store:
         booking.fail('NOT_FOUND', '候补记录不存在', 404)
+    return cancel_row(s, actor, row, body)
+
+
+def cancel_row(s, actor, row, body):
+    """Caller must hold the store lock and verify ownership or waitlist.manage."""
+    if row.status == 'matched':
+        booking.fail('WAITLIST_MATCHED', '此候补已转为预约，请在预约日历查看。')
     if row.status == 'cancelled':
         return view(row)
     row.status = 'cancelled'
@@ -117,8 +126,8 @@ def cancel(s, actor, wid, body):
 
 def list_waitlist(s, actor, status=None):
     role_mapping.require_permission(s, actor, 'waitlist.view')
-    if status is not None and status not in ('waiting', 'cancelled'):
-        booking.fail('INVALID_WAITLIST', '状态只能是 waiting 或 cancelled', 422)
+    if status is not None and status not in ('waiting', 'cancelled', 'matched'):
+        booking.fail('INVALID_WAITLIST', '状态只能是 waiting、cancelled 或 matched', 422)
     query = select(AppointmentWaitlist).where(AppointmentWaitlist.store == actor.store)
     if status:
         query = query.where(AppointmentWaitlist.status == status)
@@ -170,6 +179,20 @@ def _overlap_query(store_id, start, end):
 
 def _offer(s, store, entry, service, released):
     reasons = []
+    if not service.data.get('active'):
+        return {'canOffer': False, 'offerStaffId': None, 'offerBed': None, 'reasons': ['项目已下架']}
+    if entry.data.get('earliest') and entry.data.get('latest'):
+        from app.services.concierge import available_times, _estimate
+        person = s.get(Person, entry.customer)
+        if not person or not person.active or person.store != store.id or _estimate(
+                person,service,date.fromisoformat(entry.want_date),entry.data.get('allowExistingCard',True),
+                entry.data.get('budgetFen'))['overBudget']:
+            return {'canOffer':False,'offerStaffId':None,'offerBed':None,'reasons':['请先复核顾客状态、权益与预算']}
+        options, _ = available_times(s, store, service, entry.customer, date.fromisoformat(entry.want_date),
+                                     entry.data['earliest'], entry.data['latest'])
+        return {'canOffer': bool(options), 'offerStaffId': options[0]['staff'] if options else None,
+                'offerStart': options[0]['start'].strftime('%H:%M') if options else None,
+                'offerBed': None, 'reasons': [] if options else ['意向时段内暂无可约时间']}
     candidates = _candidate_staff(s, store.id, service, entry.staff_id)
     if not candidates:
         return {'canOffer': False, 'offerStaffId': None, 'offerBed': None,

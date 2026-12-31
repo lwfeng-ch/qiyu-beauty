@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Qiyu end-to-end demo flow over HTTP (synthetic data, live model intent extraction).
+"""Qiyu end-to-end demo flow over HTTP (synthetic data, configured intent extraction).
 
 Run: conda run -n qiyu python scripts/demo-flow.py
 Idempotent: each run picks a fresh future slot for the booking demo.
@@ -15,7 +15,23 @@ for k in ('HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all
 BASE = os.getenv('DEMO_BASE', 'http://127.0.0.1:8000')
 OUT = Path('runtime/e2e/demo-flow-report.json')
 OUT.parent.mkdir(parents=True, exist_ok=True)
-report = {'base': BASE, 'startedAt': datetime.now(timezone.utc).isoformat(), 'steps': [], 'ok': True}
+report = {
+    'base': BASE,
+    'startedAt': datetime.now(timezone.utc).isoformat(),
+    'steps': [],
+    'ok': True,
+    'seedSummary': {
+        'dataMode': 'synthetic',
+        'sampleDataset': 'workbench-v1',
+        'seedModules': ['app.db.seed', 'app.db.checkpoints', 'app.db.demo', 'app.db.brief_demo',
+                        'app.db.people_demo', 'app.db.journey_demo', 'app.db.access_demo',
+                        'app.db.accounts_demo'],
+        'roles': ['manager', 'front_desk', 'readonly', 'beautician', 'customer'],
+        'accounts': ['DEMO_M1', 'DEMO_M3', 'DEMO_F1', 'DEMO_M2', 'DEMO_E1', 'DEMO_C1'],
+        'idempotent': True,
+        'externalWrites': False,
+    },
+}
 
 def step(name, fn):
     try:
@@ -54,14 +70,14 @@ def main():
     step('readonly /me permissions', lambda: (lambda m: {'roleCode': m['roleCode'], 'permCount': len(m['permissions']), 'writes': [p for p in m['permissions'] if p.endswith(('.write','.manage','.reply'))]})(get(hr, '/me')))
     step('beautician & customer /me', lambda: {'staff': get(he, '/me')['roleCode'], 'customer': get(hc, '/me')['roleCode']})
 
-    # 1) Live model intent extraction via real conversation
-    def live_chat():
+    # 1) Check the configured conversational intent adapter
+    def benefits_chat():
         t = post(hm, '/conversations', {})
         r = post(hm, '/conversations/' + t['id'] + '/messages',
                  {'text': '查林知夏的权益', 'clientId': 'demo-' + uuid.uuid4().hex, 'version': t['version']})
         return {'status': r['status'], 'message': r.get('result', {}).get('message'),
                 'customer': (r.get('result', {}).get('benefits') or {}).get('name')}
-    step('live model intent -> benefits', live_chat)
+    step('conversation -> benefits', benefits_chat)
 
     # 2) Booking full flow: probe an available slot, then quote -> review -> confirm (idempotent)
     def booking_flow():
@@ -71,6 +87,8 @@ def main():
             day = today + timedelta(days=d)
             for hh in (9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20):
                 candidate = day.isoformat() + f'T{hh:02d}:00:00+08:00'
+                if datetime.fromisoformat(candidate) <= datetime.now(timezone.utc):
+                    continue
                 r = c.post('/quotes', headers=hm, json={'customer': 'DEMO_C1', 'service': 'DEMO_S1',
                                                         'staff': 'DEMO_E1', 'start': candidate})
                 if r.status_code == 200:
@@ -114,6 +132,7 @@ def main():
     step('permission boundaries (403)', forbidden)
 
     report['finishedAt'] = datetime.now(timezone.utc).isoformat()
+    report['seedSummary']['verifiedAt'] = report['finishedAt']
     OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     print('=== RESULT:', 'ALL PASS' if report['ok'] else 'HAS FAILURES', '->', OUT, '===', flush=True)
     return 0 if report['ok'] else 1

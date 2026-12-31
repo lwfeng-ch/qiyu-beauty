@@ -17,7 +17,15 @@ from app.services import publish_storage as files
 router=APIRouter(prefix='/publishing',tags=['营销发布'])
 
 class Input(BaseModel):model_config=ConfigDict(extra='forbid')
+class OfferSnapshot(Input):
+    id: str = Field(min_length=1, max_length=180)
+    storeName: str = Field(min_length=1, max_length=240)
+    name: str = Field(min_length=1, max_length=240)
+    priceFen: int = Field(strict=True, ge=0)
+    minutes: int = Field(strict=True, gt=0)
+
 class WorkInput(Input):
+    offer: OfferSnapshot | None = None
     id:str|None=None
     expectedVersion:int=Field(ge=0)
     title:str=Field(max_length=200)

@@ -15,11 +15,10 @@ Pop-Location
 Push-Location apps/api
 & $Conda run -n qiyu python -m alembic upgrade head
 if ($LASTEXITCODE -ne 0) { throw 'DB migration failed' }
-& $Conda run -n qiyu python -m app.db.seed
-& $Conda run -n qiyu python -m app.db.checkpoints
-& $Conda run -n qiyu python -m app.db.demo
-& $Conda run -n qiyu python -m app.db.access_demo
-& $Conda run -n qiyu python -m app.db.accounts_demo
+foreach ($module in 'app.db.seed','app.db.checkpoints','app.db.demo','app.db.brief_demo','app.db.people_demo','app.db.journey_demo','app.db.access_demo','app.db.accounts_demo') {
+  & $Conda run -n qiyu python -m $module
+  if ($LASTEXITCODE -ne 0) { throw "Synthetic data setup failed: $module" }
+}
 Pop-Location
 Push-Location apps/web
 npm ci

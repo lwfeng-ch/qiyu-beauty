@@ -2,13 +2,14 @@
 import hashlib
 import json
 import shutil
+from dataclasses import asdict
 from datetime import timedelta
 from sqlalchemy import select
 from app.db import Session
-from app.db.models import Person,Store,Event
+from app.db.models import Person,Store,Event,Service
 from app.db.publishing import PublishGrant,PublishScope,PublishAsset,PublishWork,PublishReview,PublishJob,PublishRequest
 from app.services.booking import now,uid,fail,current_actor,lock_store
-from . import publish_storage as storage
+from . import publish_storage as storage, role_mapping
 
 CHANNELS=('xhs','wx','dy')
 
@@ -20,13 +21,14 @@ def authorize(s,actor,write=False):
     if not current or current.role!='manager' or current.store!=actor.store:
         fail('FORBIDDEN','仅本店经营人员可访问营销作品',403)
     if write:
+        role_mapping.require_permission(s,current,'publish.manage')
         grant=s.scalar(select(PublishGrant).where(PublishGrant.store==current.store,PublishGrant.actor==current.id).with_for_update().execution_options(populate_existing=True))
         if not grant or not grant.allowed: fail('FORBIDDEN','没有本店内容制作与发布核对权限',403)
     return current
 
 def can_publish(s,actor):
     grant=s.get(PublishGrant,(actor.store,actor.id))
-    return actor.role=='manager' and bool(grant and grant.allowed)
+    return actor.role=='manager' and bool(grant and grant.allowed) and role_mapping.has_permission(actor,'publish.manage',s)
 
 def lock_scope(s,actor):
     lock_store(s,actor)
@@ -52,6 +54,20 @@ def work_owned(s,actor,wid,write=False):
 def work_view(s,actor,w):
     return {'id':w.id,'version':w.version,'createdBy':w.actor,**w.data,'assets':[asset_view(asset_owned(s,actor,i)) for i in w.data['assetIds']]}
 
+def check_offer(s, actor, expected):
+    """Compare studio facts in the caller's transaction. Manual works have no offer."""
+    if expected is None:
+        return
+    from .promo_studio import _offer
+    store = s.get(Store, actor.store)
+    row = s.scalar(select(Service).where(
+        Service.store == actor.store, Service.id == expected['id']
+    ).with_for_update(read=True))
+    name = store.data.get('name') if store else None
+    current = _offer(name.strip(), row) if row and isinstance(name, str) else None
+    if not current or asdict(current) != expected:
+        fail('PROMO_CHANGED', '项目已下架或门店资料、价格、时长有变化，请返回推广制作重新生成。')
+
 def save_work(s,actor,body):
     lock_scope(s,actor)
     if body.id:
@@ -60,12 +76,22 @@ def save_work(s,actor,body):
     else:
         if body.expectedVersion!=0: fail('STALE_VERSION','新作品版本必须为0')
         w=PublishWork(id=uid(),store=actor.store,actor=actor.id,version=0,data={});s.add(w)
+    # Preserve provenance on old-client saves and prevent silently rebinding stale media.
+    offer = w.data.get('offer')
+    if body.offer is not None:
+        incoming = body.offer.model_dump()
+        if offer is not None and offer != incoming:
+            fail('PROMO_CHANGED', '项目快照无法替换，请返回推广制作重新生成。')
+        offer = incoming
+    check_offer(s, actor, offer)
     if len(set(body.assetIds))!=len(body.assetIds): fail('INVALID_ASSETS','同一素材不能重复添加',422)
     for aid in body.assetIds: asset_owned(s,actor,aid)
     from .publisher_queue import bindings
     bindings(s,actor.store,body.channels,body.destinations)
     w.version+=1
     w.data={'title':body.title,'caption':body.caption,'assetIds':body.assetIds,'channels':body.channels,'source':'direct','destinations':body.destinations}
+    if offer is not None:
+        w.data['offer'] = offer
     s.flush()
     return work_view(s,actor,w)
 
@@ -96,6 +122,7 @@ def review_work(actor,wid,version):
     with Session() as s:
         w=work_owned(s,actor,wid,True)
         if w.version!=version: fail('STALE_VERSION','作品版本已改变')
+        check_offer(s, actor, w.data.get('offer'))
         assets,store_hash,content_hash,fp=facts(s,actor,w)
         errors=problems(w,assets)
         snapshot=work_view(s,actor,w)
@@ -105,6 +132,7 @@ def review_work(actor,wid,version):
         for a in assets: storage.verify_asset(a)
     with Session.begin() as s:
         lock_scope(s,actor);w=work_owned(s,actor,wid,True)
+        check_offer(s, actor, w.data.get('offer'))
         _,current_store,_,current_fp=facts(s,actor,w)
         if w.version!=version or current_fp!=fp or current_store!=store_hash: fail('STALE_VERSION','作品或门店资料已改变')
         r=None
@@ -138,6 +166,8 @@ def build_package(actor,body,jid):
         routes=bindings(s,actor.store,w.data['channels'],w.data.get('destinations',{}))
         snapshot={'title':w.data['title'],'caption':w.data['caption'],'channels':w.data['channels'],'assets':[],'routes':routes,
                   'store':actor.store,'storeName':s.get(Store,actor.store).data['name'],'confirmedBy':actor.id}
+        if 'offer' in w.data:
+            snapshot['offer'] = w.data['offer']
     package=storage.resolve('jobs/'+jid);package.mkdir(parents=True)
     for a in assets:
         source=storage.verify_asset(a)
@@ -173,10 +203,15 @@ def confirm_job(s,actor,body,jid,package):
     if w.version!=body.version or r.version!=body.version or r.fingerprint!=fp or r.store_hash!=store_hash:
         fail('STALE_VERSION','作品或门店资料已变化，请重新预览')
     if package['fingerprint']!=fp or package['store_hash']!=store_hash: fail('STALE_VERSION','准备素材期间作品已改变')
+    # Committed retries above must remain readable even after a later price change.
+    check_offer(s, actor, w.data.get('offer'))
     routes=package['snapshot'].get('routes',{})
     if body.mode=='manual' and (not set(w.data['channels']) <= {'dy','wx'} or w.data.get('destinations')):
         fail('INVALID_MANUAL_CHANNELS','人工交接仅支持抖音/视频号，请清除执行端绑定后重新核对',422)
     if body.mode=='queued-local' and set(routes)!=set(w.data['channels']):fail('ROUTING_REQUIRED','队列演练需要为每个平台选择登记账号',422)
+    if body.mode == 'manual' and 'dy' in w.data['channels']:
+        from .distribution import reject_direct_duplicate
+        reject_direct_duplicate(s, actor.store, content_hash)
     active={'queued','loading','ready','submitting','ack','check','local','manual'}
     for j in s.scalars(select(PublishJob).where(PublishJob.store==actor.store,PublishJob.fingerprint==content_hash)):
         if any(ch in j.rows and j.rows[ch]['state'] in active and

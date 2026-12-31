@@ -23,6 +23,7 @@ class PersonnelInput(Input):
     username:str|None=Field(default=None,min_length=3,max_length=64,pattern=r'^[a-zA-Z][a-zA-Z0-9._-]{2,63}$')
     name:str|None=Field(default=None,min_length=1,max_length=60)
     role:Literal['manager','staff']|None=None
+    roleCode:Literal['store_manager','front_desk','readonly','beautician']|None=None
     password:SecretStr|None=Field(default=None,min_length=12,max_length=128)
     reason:str=Field(min_length=1,max_length=300)
 class ConfirmInput(Input):requestKey:str=Field(min_length=1,max_length=100)

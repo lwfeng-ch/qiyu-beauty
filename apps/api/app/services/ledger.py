@@ -1,8 +1,11 @@
 """Append-only store trade ledger: orders, payments, refunds; amounts in integer fen."""
+from datetime import datetime, time, timedelta
 from hashlib import sha256
+import json
 from sqlalchemy import select, func
 from app.db.models import Person, Service, LedgerOrder, LedgerPayment, LedgerRefund, Event
-from app.services import booking, role_mapping
+from app.db.operations import OperationRecord
+from app.services import booking, reconciliation, role_mapping, schedule
 
 MAX_AMOUNT_FEN = 100_000_000
 
@@ -37,7 +40,12 @@ def _sums(s, order_id):
     return int(paid or 0), int(refunded or 0)
 
 
-def _status(order, paid, refunded):
+def order_status(order, paid, refunded, returned=False):
+    method = (order.data or {}).get('settlementMethod')
+    if method == 'pass':
+        return 'returned' if returned else 'redeemed'
+    if method == 'waiver':
+        return 'waived'
     if paid == 0:
         return 'unpaid'
     if refunded >= paid:
@@ -52,10 +60,13 @@ def _status(order, paid, refunded):
 def order_view(s, order):
     paid, refunded = _sums(s, order.id)
     data = order.data or {}
+    returned = (data.get('settlementMethod') == 'pass'
+                and s.get(OperationRecord, derived_id('RESTORE', order.store, order.id)) is not None)
     return {'id': order.id, 'store': order.store, 'customer': order.customer,
+            'appointmentId': data.get('appointmentId'), 'method': data.get('settlementMethod'),
             'serviceId': data.get('serviceId'), 'serviceName': data.get('serviceName'),
             'amountFen': order.amount_fen, 'paidFen': paid, 'refundedFen': refunded,
-            'netFen': paid - refunded, 'status': _status(order, paid, refunded),
+            'netFen': paid - refunded, 'status': order_status(order, paid, refunded, returned),
             'note': data.get('note'), 'createdAt': _tz(order.created_at)}
 
 
@@ -111,10 +122,12 @@ def create_order(s, actor, data):
     return order_view(s, order)
 
 
-def record_payment(s, actor, order_id, data):
+def record_payment(s, actor, order_id, data, *, reviewed=False):
     booking.lock_store(s, actor)
     role_mapping.require_permission(s, actor, 'ledger.write')
     order = get_order(s, actor, order_id)
+    if order.data.get('appointmentId') and not reviewed:
+        booking.fail('REVIEW_REQUIRED', '关联预约需在完工结算中核对')
     key = _key(data.get('requestKey'))
     pid = derived_id('PAY', actor.store, order.id, key or booking.uid())
     existing = s.get(LedgerPayment, pid)
@@ -142,10 +155,12 @@ def record_payment(s, actor, order_id, data):
     return {'payment': payment_view(payment), 'order': order_view(s, order)}
 
 
-def record_refund(s, actor, order_id, data):
+def record_refund(s, actor, order_id, data, *, reviewed=False):
     booking.lock_store(s, actor)
     role_mapping.require_permission(s, actor, 'ledger.write')
     order = get_order(s, actor, order_id)
+    if order.data.get('appointmentId') and not reviewed:
+        booking.fail('REVIEW_REQUIRED', '关联预约需在完工结算中核对')
     key = _key(data.get('requestKey'))
     rid = derived_id('REF', actor.store, order.id, key or booking.uid())
     existing = s.get(LedgerRefund, rid)
@@ -187,12 +202,179 @@ def summary(s, actor):
     paid_by = {row[0]: int(row[1] or 0) for row in paid_rows}
     refund_by = {row[0]: int(row[1] or 0) for row in refund_rows}
     counts = {'unpaid': 0, 'partial_paid': 0, 'paid': 0, 'partial_refund': 0, 'refunded': 0}
+    returned = set(s.scalars(select(OperationRecord.subject).where(
+        OperationRecord.store == actor.store, OperationRecord.kind == 'settle.return')))
     total_paid = total_refunded = 0
     for order in orders:
         paid = paid_by.get(order.id, 0)
         refunded = refund_by.get(order.id, 0)
         total_paid += paid
         total_refunded += refunded
-        counts[_status(order, paid, refunded)] += 1
+        status = order_status(order, paid, refunded, order.id in returned)
+        counts[status] = counts.get(status, 0) + 1
     return {'ordersCount': len(orders), 'paidFen': total_paid, 'refundedFen': total_refunded,
             'netFen': total_paid - total_refunded, 'statusCounts': counts}
+
+
+def shift(s, actor, day=None, start='00:00', end='24:00'):
+    """Cash flows follow their own timestamps, including refunds on later business days."""
+    role_mapping.require_permission(s, actor, 'ledger.view')
+    today = booking.now().astimezone(schedule.ZONE).date()
+    day = day or today
+    if day > today or day.year < 1900:
+        booking.fail('INVALID_SHIFT', '请选择已发生的营业日期', 422)
+    midnight = datetime.combine(day, time.min, schedule.ZONE)
+    try:
+        lower = datetime.combine(day, datetime.strptime(start, '%H:%M').time(), schedule.ZONE)
+        upper = (midnight + timedelta(days=1) if end == '24:00'
+                 else datetime.combine(day, datetime.strptime(end, '%H:%M').time(), schedule.ZONE))
+        if lower >= upper:
+            raise ValueError
+    except ValueError:
+        booking.fail('INVALID_SHIFT', '请选择同一天内起止时间，结束可为 24:00', 422)
+    rows = []
+    for model, kind in ((LedgerPayment, 'payment'), (LedgerRefund, 'refund')):
+        query = select(model, LedgerOrder).join(LedgerOrder, LedgerOrder.id == model.order_id).where(
+            model.store == actor.store, LedgerOrder.store == actor.store,
+            model.created_at >= lower, model.created_at < upper)
+        for row, order in s.execute(query):
+            rows.append({'id': row.id, 'kind': kind, 'orderId': order.id,
+                         'appointmentId': order.data.get('appointmentId'), 'amountFen': row.amount_fen,
+                         'time': row.created_at.astimezone(schedule.ZONE).isoformat(),
+                         **({'voucher': row.voucher, 'channel': row.channel} if kind == 'payment' else
+                            {'paymentId': row.payment_id, 'reason': row.reason})})
+    rows.sort(key=lambda x: (x['time'], x['id']))
+    paid = sum(r['amountFen'] for r in rows if r['kind'] == 'payment')
+    refunded = sum(r['amountFen'] for r in rows if r['kind'] == 'refund')
+    snapshot = {'day': day.isoformat(), 'start': start, 'end': end, 'paidFen': paid,
+                'refundedFen': refunded, 'netFen': paid - refunded, 'rows': rows}
+    digest = sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+    history = s.scalars(select(OperationRecord).where(
+        OperationRecord.store == actor.store, OperationRecord.kind == 'settle.close',
+        OperationRecord.subject == day.isoformat()).order_by(OperationRecord.created_at.desc()))
+    return {**snapshot, 'snapshot': digest, 'history': [
+        {'id': row.id, 'name': row.data['sourceName'], 'createdAt': _tz(row.created_at),
+         'current': row.data['snapshot'] == digest} for row in history]}
+
+
+def _shift_gaps(actual, body):
+    """Keep individual differences even when opposite adjustments leave the total unchanged."""
+    gaps = []
+    rows = {(r['kind'], r['id']): r for r in actual['rows']}
+    counts = {'payment': body.paidFen, 'refund': body.refundedFen}
+    adjusted = {'payment': actual['paidFen'], 'refund': actual['refundedFen']}
+    labels = {'payment': '实收', 'refund': '实退'}
+    for line in body.lines:
+        row = rows.pop((line.kind, line.id), None)
+        if not row:
+            booking.fail('INVALID_SHIFT_LINE', '流水不属于本班次或已重复填写', 422)
+        counts[line.kind] -= line.countedFen
+        if counts[line.kind] < 0:
+            booking.fail('INVALID_SHIFT_LINE', '逐笔核对金额不能超过对应线下总额', 422)
+        delta = line.countedFen - row['amountFen']
+        if delta:
+            adjusted[line.kind] += delta
+            gaps.append({'label': labels[line.kind], 'flowId': row['id'], 'orderId': row['orderId'],
+                         'statementFen': line.countedFen, 'ledgerFen': row['amountFen']})
+    for kind, total, field in (('payment', body.paidFen, 'paidFen'), ('refund', body.refundedFen, 'refundedFen')):
+        if total != adjusted[kind]:
+            label = labels[kind] if adjusted[kind] == actual[field] else labels[kind] + '（仍有未定位差额）'
+            gaps.append({'label': label, 'statementFen': total, 'ledgerFen': actual[field],
+                         'remainingGapFen': total - adjusted[kind]})
+    return gaps
+
+
+def close_shift(s, actor, body):
+    booking.lock_store(s, actor)
+    role_mapping.require_permission(s, actor, 'ledger.write')
+    rid = derived_id('SHIFT', actor.store, actor.id, body.requestKey)
+    prior = s.get(OperationRecord, rid)
+    data = body.model_dump(mode='json')
+    if prior:
+        if prior.actor != actor.id or prior.store != actor.store or prior.data['request'] != data:
+            booking.fail('KEY_REUSED', '请求标识已被另一份日结使用')
+        return check_view(s, actor, rid)
+    actual = shift(s, actor, body.day, body.start, body.end)
+    if not body.confirmed or actual['snapshot'] != body.snapshot:
+        booking.fail('STALE', '请刷新并重新确认本班次的收退款明细')
+    if any(h['current'] for h in actual.pop('history')):
+        booking.fail('ALREADY_CHECKED', '本班次已有核对记录，账本未变化，请查看原记录')
+    gaps = _shift_gaps(actual, body)
+    name = f'{body.day} · {body.start}–{body.end}'
+    now = booking.now()
+    s.add(OperationRecord(id=rid, kind='settle.close', actor=actor.id, store=actor.store,
+                          subject=body.day.isoformat(), status='done', created_at=now, updated_at=now,
+                          data={**actual, 'sourceName': name, 'request': data, 'shiftGaps': gaps}))
+    s.add(Event(id=booking.uid(), actor=actor.id, store=actor.store, kind='ledger.shift.checked',
+                data={'record': rid, 'differences': len(gaps)}))
+    s.flush()
+    return check_view(s, actor, rid)
+
+
+def _differences(report):
+    for key, label in (('mismatched', '金额差异'), ('missingInLedger', '账本缺失'),
+                       ('missingInStatement', '对账缺失'), ('duplicates', '重复凭证'),
+                       ('shiftGaps', '班次差异')):
+        for index, entry in enumerate(report.get(key, [])):
+            details = {'voucher': entry} if key == 'duplicates' else entry
+            yield {'id': f'{key}-{index}', 'category': label, **details}
+
+
+def check_view(s, actor, rid):
+    role_mapping.require_permission(s, actor, 'ledger.view')
+    if rid.startswith('SHIFT-'):
+        row = s.get(OperationRecord, rid)
+        if not row or row.store != actor.store or row.kind != 'settle.close':
+            booking.fail('NOT_FOUND', '班次记录不存在', 404)
+        report = row.data
+        summary = {'paidFen': report['paidFen'], 'refundedFen': report['refundedFen'],
+                   'actualPaidFen': report['request']['paidFen'], 'actualRefundedFen': report['request']['refundedFen'],
+                   'entries': report['rows']}
+    else:
+        report = reconciliation.get_reconciliation(s, actor, rid)
+        summary = {'statementTotalFen': report['statementTotalFen'], 'ledgerTotalFen': report['ledgerTotalFen']}
+    issues = {r.data['issueId']: r for r in s.scalars(select(OperationRecord).where(
+        OperationRecord.store == actor.store, OperationRecord.kind == 'settle.issue',
+        OperationRecord.subject == rid))}
+    entries = []
+    for item in _differences(report):
+        issue = issues.get(item['id'])
+        entries.append({**item, 'status': issue.status if issue else 'open',
+                        'version': issue.version if issue else 0,
+                        'history': issue.data['history'] if issue else []})
+    owners = [{'id': p.id, 'name': p.name} for p in s.scalars(select(Person).where(
+        Person.store == actor.store, Person.active.is_(True), Person.role == 'manager').order_by(Person.name))
+        if role_mapping.has_permission(p, 'ledger.view', s)]
+    return {'id': rid, 'sourceName': report['sourceName'], 'issues': entries, 'owners': owners, **summary}
+
+
+def update_issue(s, actor, rid, body):
+    booking.lock_store(s, actor)
+    role_mapping.require_permission(s, actor, 'ledger.write')
+    check = check_view(s, actor, rid)
+    item = next((x for x in check['issues'] if x['id'] == body.issueId), None)
+    if not item:
+        booking.fail('NOT_FOUND', '对账差异不存在', 404)
+    if not body.confirmed or item['version'] != body.version or item['status'] == 'closed':
+        booking.fail('STALE', '差异状态已变化，请刷新并重新核对')
+    owner = next((p for p in check['owners'] if p['id'] == body.owner), None)
+    if body.action == 'assign' and not owner:
+        booking.fail('INVALID_OWNER', '请选择有本店账本查看权限的负责人', 422)
+    if body.action == 'close' and (body.owner or item['status'] != 'assigned'):
+        booking.fail('INVALID_STATE', '请先指派负责人，再复核结案')
+    oid = derived_id('GAP', actor.store, rid, body.issueId)
+    row = s.get(OperationRecord, oid)
+    now = booking.now()
+    if not row:
+        row = OperationRecord(id=oid, store=actor.store, actor=actor.id, kind='settle.issue',
+                              subject=rid, created_at=now)
+        s.add(row)
+    entry = {'action': body.action, 'actor': actor.name, 'at': now.astimezone(schedule.ZONE).isoformat(),
+             'owner': owner, 'note': body.note}
+    row.status = 'assigned' if body.action == 'assign' else 'closed'
+    row.data = {'issueId': body.issueId, 'history': [*item['history'], entry]}
+    row.version, row.updated_at = item['version'] + 1, now
+    s.add(Event(id=booking.uid(), actor=actor.id, store=actor.store, kind='ledger.issue.' + body.action,
+                data={'record': rid, 'issue': body.issueId, 'owner': body.owner, 'version': row.version}))
+    s.flush()
+    return check_view(s, actor, rid)

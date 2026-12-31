@@ -196,6 +196,7 @@ def validate_bundle(s, store, bundle):
 
 def apply_bundle(s, actor, bundle):
     store = store_row(s, actor.store, lock=True)
+    role_mapping.require_permission(s, booking.current_actor(s,actor), 'masterdata.manage')
     role_mapping.seed_defaults(s)
     errors, warnings = validate_bundle(s, store, bundle)
     if errors:
@@ -258,7 +259,7 @@ def apply_bundle(s, actor, bundle):
             counts['unchanged'] += 1
 
     for item in bundle.get('people') or []:
-        person = s.get(Person, item['id'])
+        person = s.get(Person, item['id'],with_for_update=True,populate_existing=True)
         merged = dict(person.data or {})
         before = dict(merged)
         for key in ('jobTitle', 'skills', 'services'):
@@ -268,6 +269,16 @@ def apply_bundle(s, actor, bundle):
         if merged != before:
             person.data = merged; touched = True
         if item.get('roleCode') is not None and person.role_code != item['roleCode']:
+            owner=booking.current_actor(s,actor)
+            if person.role == 'manager' and (not owner.can_manage_access or owner.id == person.id or person.can_manage_access):
+                booking.fail('FORBIDDEN', '变更管理岗位需授权管理员复核，不能修改本人或其他管理员', 403)
+            if person.role == 'manager':
+                from . import accounts
+                person.data = {**person.data, 'receptionReply':False}
+                person.access_revision += 1
+                if item['roleCode'] == 'readonly':
+                    person.can_book = False
+                accounts.revoke(s,person)
             person.role_code = item['roleCode']; touched = True
         counts['updated' if touched else 'unchanged'] += 1
 

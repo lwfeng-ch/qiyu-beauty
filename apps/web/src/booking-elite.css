@@ -1,0 +1,23 @@
+/* Customer-facing booking is a single decision path, while staff retains the full scheduling controls. */
+.booking-page{max-width:1180px!important;margin:0 auto}
+.booking-page>.page-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;border-bottom:1px solid #e5e4e9;padding-bottom:18px}
+.booking-page>.page-heading h1{font-size:clamp(28px,2.5vw,38px);letter-spacing:-.04em}
+.booking-page>.page-heading p{color:#6b6870;margin-top:8px}
+.booking-form-layout{align-items:stretch!important;gap:18px!important}
+.booking-form-layout .form{padding:24px!important;box-shadow:0 8px 28px rgba(35,31,34,.05)!important}
+.booking-form-layout .form::before{content:"1　选择服务　　2　选择时间　　3　核对预约";display:block;color:#923b51;font-size:13px;font-weight:600;letter-spacing:.06em;border-bottom:1px solid #eee9ed;padding-bottom:17px;margin-bottom:19px}
+.booking-form-layout .form label{font-size:13px;color:#5e5961}
+.booking-form-layout .form select,.booking-form-layout .form input{min-height:48px;font-size:15px;background:#fafafa}
+.booking-form-layout .form>button{width:100%;margin-top:5px;min-height:48px}
+.booking-form-layout .booking-help{display:grid;align-content:center;padding:28px!important;background:#35232d!important;color:#fff!important;border-color:#35232d!important;box-shadow:none!important}
+.booking-form-layout .booking-help h2{font-size:22px;color:#fff}
+.booking-form-layout .booking-help p{color:#e9dfe5}
+.booking-form-layout .booking-help .icon-tile{background:#ffffff16;color:#f8d7df}
+.booking-page .quote{border:1px solid #dfd4da;box-shadow:0 9px 25px #39252e0b}
+.booking-page .result-note{margin-top:14px}
+@media(max-width:760px){
+ .booking-page>.page-heading{display:block}
+ .booking-form-layout .form{padding:18px!important}
+ .booking-form-layout .booking-help{display:none}
+ .booking-form-layout .form::before{font-size:11px;letter-spacing:.02em}
+}

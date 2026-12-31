@@ -8,7 +8,7 @@ type Resource={id:string;name:string}
 type Calendar={fromDate:string;untilDate:string;today:string;timezone:string;days:number;role:string;canBook:boolean;store:{id:string;name:string;opens:string;closes:string};staff:Resource[];beds:Resource[];appointments:Appointment[];summary:{appointments:number;customers:number;serviceMinutes:number};daily:{date:string;appointments:number;serviceMinutes:number}[];nextAppointmentDate:string|null}
 const props=defineProps<{token:string;role:string;openAppointment?:{id:string;date:string}|null}>()
 const emit=defineEmits<{book:[value:{date:string;staff:string;time:string}];updated:[]}>()
-const data=ref<Calendar|null>(null),date=ref(props.openAppointment?.date||''),days=ref(1),staff=ref(''),bed=ref(''),dimension=ref('staff')
+const data=ref<Calendar|null>(null),date=ref(props.openAppointment?.date||''),days=ref(props.role==='customer'?7:1),staff=ref(''),bed=ref(''),dimension=ref('staff')
 const view=ref(props.role==='manager'&&!window.matchMedia('(max-width:700px)').matches?'timeline':'agenda')
 const includeCancelled=ref(false),changeBusy=ref(false),notice=ref('')
 const careVersion=ref(0),careDirty=ref(false),careBusy=ref(false)
@@ -16,6 +16,14 @@ const loading=ref(false),error=ref(''),detailError=ref(''),selected=ref<Appointm
 let mounted=true
 let queryId=0,detailId=0,active:AbortController|undefined,detailRequest:AbortController|undefined
 const heading=computed(()=>props.role==='manager'?'预约日历':props.role==='staff'?'我的日程':'我的预约')
+const roleIntro=computed(()=>props.role==='manager'?'把今天需要处理的预约放在一条时间线上，状态和下一步都能直接核对。':props.role==='staff'?'先看下一位顾客，再按准备清单推进到店、服务和完成。':'先选护理项目，再查真实档期。查询不会占位，确认前会再次核对价格与权益。')
+const stripDays=computed(()=>data.value?.daily||[])
+const activeAppointments=computed(()=>[...(data.value?.appointments||[])].filter(a=>a.status!=='已取消').sort((a,b)=>a.start.localeCompare(b.start)))
+const managerToday=computed(()=>activeAppointments.value.filter(a=>a.start.slice(0,10)===data.value?.today))
+const staffNext=computed(()=>activeAppointments.value.find(a=>a.end>new Date().toISOString())||activeAppointments.value[0]||null)
+const staffProgress=computed(()=>{const status=staffNext.value?.status;return status==='已完成'?100:status==='服务中'?72:status==='已到店'?45:status==='待到店'?18:0})
+const customerNext=computed(()=>activeAppointments.value[0]||null)
+const statusHint=(status:string)=>({待到店:'等待顾客到店',已到店:'可以开始服务',服务中:'正在服务',已完成:'服务已完成',未到店:'需要跟进'}[status]||status)
 const columns=computed(()=>{
  const resources=dimension.value==='staff'?data.value?.staff:data.value?.beds
  const chosen=dimension.value==='staff'?staff.value:bed.value
@@ -47,6 +55,7 @@ async function load(){
 }
 function move(direction:number){if(date.value){date.value=shiftDate(date.value,days.value*direction);load()}}
 function jump(value:string|undefined|null){if(value){date.value=value;load()}}
+function chooseDate(value:string){if(value===date.value)return;date.value=value;load()}
 async function inspect(a:Pick<Appointment,'id'>){
  const current=++detailId;detailRequest?.abort();detailRequest=new AbortController();detailLoading.value=true;detailError.value='';selected.value=null
  try{const result=await read('/schedule/appointments/'+encodeURIComponent(a.id),detailRequest.signal);if(current===detailId)selected.value=result}
@@ -83,8 +92,20 @@ onUnmounted(()=>{mounted=false;queryId++;active?.abort();changeBusy.value=false;
 
 <template>
  <section class="schedule-page" :aria-busy="loading">
-  <div class="schedule-heading"><div><span class="eyebrow">{{role==='manager'?'门店安排':role==='staff'?'服务安排':'护理安排'}}</span><h1>{{heading}}</h1><p>按门店时间查看已确认的预约。</p></div><button v-if="data?.canBook" :disabled="loading||date<data.today" @click="book">＋ 查档预约</button></div>
-  <div class="schedule-toolbar">
+  <div class="schedule-heading"><div><span class="eyebrow">{{role==='manager'?'门店安排':role==='staff'?'服务安排':'护理安排'}}</span><h1>{{heading}}</h1><p>{{roleIntro}}</p></div><button v-if="data?.canBook" :disabled="loading||date<data.today" @click="book">{{role==='customer'?'＋ 让栖屿帮我查档':'＋ 查档预约'}}</button></div>
+  <div v-if="role==='customer'" class="customer-schedule-head">
+   <div class="date-strip" aria-label="选择查看日期">
+    <button v-for="day in stripDays.slice(0,7)" :key="day.date" type="button" :class="{active:date===day.date}" :disabled="loading" @click="date=day.date;days=1;load()">
+      <small>{{friendlyDate(day.date).replace(/星期./,'')}}</small><strong>{{day.date.slice(8)}}</strong><em>{{day.appointments}} 项</em>
+    </button>
+   </div>
+   <div class="customer-next" v-if="customerNext">
+    <div><small>下一次护理</small><h2>{{customerNext.serviceName}}</h2><p>{{customerNext.start.slice(0,16).replace('T',' ')}}　·　{{customerNext.staffName}}</p></div>
+    <button type="button" @click="inspect(customerNext)">查看安排 <UiIcon name="arrow" :size="16"/></button>
+   </div>
+   <div class="customer-next customer-empty" v-else><div><small>还没有已确认的护理</small><h2>从项目选择开始</h2><p>先看项目、预算和可约时段，确认前不会占位。</p></div><button type="button" @click="book">查档预约 <UiIcon name="arrow" :size="16"/></button></div>
+  </div>
+  <div v-else class="schedule-toolbar">
    <div class="date-controls"><button class="soft" :disabled="loading||!date" aria-label="上一段日期" @click="move(-1)">‹</button><label>查看日期<input v-model="date" type="date" :disabled="loading" @change="load"></label><button class="soft" :disabled="loading||!date" aria-label="下一段日期" @click="move(1)">›</button></div>
    <div class="schedule-switch"><button :class="{active:days===1}" :disabled="loading" @click="days=1;load()">日</button><button :class="{active:days===7}" :disabled="loading" @click="days=7;load()">周</button></div>
    <button class="soft" :disabled="loading||!data" @click="jump(data?.today)">今天</button><button class="soft" :disabled="loading||!data?.nextAppointmentDate" @click="jump(data?.nextAppointmentDate)">最近预约</button><button class="soft" :disabled="loading" @click="load">刷新日程</button>
@@ -94,7 +115,7 @@ onUnmounted(()=>{mounted=false;queryId++;active?.abort();changeBusy.value=false;
   <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="loading" role="status">正在读取日程…</p>
   <template v-if="data&&!loading">
    <div class="schedule-summary"><div><b>{{data.summary.appointments}}</b><span>预约</span></div><div><b>{{data.summary.customers}}</b><span>{{role==='customer'?'服务对象':'顾客'}}</span></div><div><b>{{data.summary.serviceMinutes}}</b><span>服务分钟</span></div><small>{{data.store.name}} · 上海时间</small></div>
-   <p class="schedule-note">仅展示已确认预约；空白时段不代表可预约，仍需查档。可在预约详情中改期、取消或登记到店。可记录服务开始、完成和护理情况；核销收款尚未接入。</p>
+   <p class="schedule-note">空白时段仍需查档。{{role==='customer'?'在预约详情中改期或取消，服务完成后可在「消费收据」核对费用及卡次。':role==='staff'?'打开已指派预约登记服务进度，完成后可查看交接状态。':'按岗位权限处理到店和服务。店长在「完工结算」核对线下收付和次卡。'}}</p>
    <div v-if="role==='manager'&&days===1&&view==='timeline'&&!includeCancelled" class="schedule-scroll">
     <div v-if="columns.length" class="timeline" :style="{gridTemplateColumns:'62px repeat('+columns.length+',minmax(170px,1fr))'}">
      <div class="timeline-heading">时间</div><div v-for="r in columns" :key="r.id" class="timeline-heading">{{r.name}} <small>{{colRows(r).length}} 项</small></div>

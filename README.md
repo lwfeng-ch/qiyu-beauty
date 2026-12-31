@@ -23,7 +23,25 @@
 
 当前为**本机开发 / 演示态**：仅使用虚构门店数据，未接支付清算、未对外发布、不自动外发；真实模型可按授权切换为免费层调用或保持零费用 `stub`。
 
-## 界面预览
+下一轮 AI 应用补齐路线记录在 `docs/09-AI应用补齐规划.md`，覆盖任务总线、预约回执、AI 质量、统一设计系统、客服 SLA、增长归因和发布门禁。
+
+## 试点操作路径
+
+- **管理门店**。首页直接查看昨日授权门店净收。选择「经营简报」，试问“昨天哪家店净收下降最多？”，预览、复制、下载文本或打印早会简报。切到「交接单」查看接下来需要复核的预约与候补。
+- **接待顾客**。点开陆小满的咨询，授权店长在原会话回复，前台只读。用「找功能」或 Ctrl+K 搜索退款、候补、海报等业务。
+- **我是顾客**。试选“40 分钟，预算 300 元”，看眼周舒缓护理，查空档后选一个时间进入核对单，只有明确确认才生成预约。游客预览仅开放虚构门店目录。
+- **做推广**。选择项目生成四种文案、海报和无声短片。抖音、视频号可继续核对后导出人工发布资料，其他渠道提供备稿。未接入真实平台直发。
+- **数据范围**。演示种子仅给虚构经营店长首次配置同租户第二店的汇总读取范围。跨日重跑保留既有账本，初次演示数字可能变化。模型文案由独立开关 `QIYU_DRAFT_ASSIST` 控制，启动脚本默认关闭。
+
+## 多店试点界面
+
+| 经营首页 | 顾客选项目 | 推广制作 |
+|---|---|---|
+| ![两店汇总](devhub/tasks/TASK-20261231-01-product-pilot/screenshots/desktop-manager.png) | ![顾客项目目录](devhub/tasks/TASK-20261231-01-product-pilot/screenshots/mobile-guest.png) | ![推广制作](devhub/tasks/TASK-20261231-01-product-pilot/screenshots/desktop-promo.png) |
+
+界面参考 [Ant Design 工作台](https://ant.design/docs/spec/research-workbench-cn/)、[Fluent 2 导航](https://fluent2.microsoft.design/components/web/react/core/nav/usage/)和 [Apple 标签栏](https://developer.apple.com/design/human-interface-guidelines/tab-bars) 的组织方式。经营侧优先数据和常用任务，顾客侧先选项目和时间。四渠道资料包保留页面已经预览的素材版本，下载不会发起平台操作。
+
+## 界面预览（改造前基线）
 
 <div align="center">
 
@@ -43,16 +61,17 @@
 
 ## 一键启动全流程演示版
 
-一条命令自动完成「本地 PostgreSQL → 迁移与虚构种子 → 后端（live 模型）→ 前端 → 12 步全流程冒烟」，幂等可重复执行：
+一键演示启动本地 PostgreSQL、初始化虚构样本并使用离线规则模式。重复生成门店和顾客不会覆盖旧数据。默认的冒烟测试会新增一笔模拟预约，若只需打开界面请加 `-SkipFlow`。需要体验 AI-first 栖屿助手时使用 `-Assistant`，它会启用本机已配置的在线模型，并继续限制在虚构演示数据、服务端确认和本地素材生成范围内。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
 ```
 
-启动后访问：
+使用脚本最后显示的地址。默认端口运行旧版、已有其他应用或处于真实模型模式时，脚本会检查本机备用端口，避免混用前后端。
 
 - 三端工作台：<http://127.0.0.1:5174/>
 - 接口文档：<http://127.0.0.1:8000/docs>
+- 备用工作台与 API 文档分别为 <http://127.0.0.1:5180/> 和 <http://127.0.0.1:8013/docs>。
 
 可选参数与单独冒烟：
 
@@ -60,11 +79,14 @@ powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
 # 仅拉起服务，跳过全流程冒烟
 powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1 -SkipFlow
 
+# AI 栖屿助手模式，跳过全流程冒烟，不自动新增预约
+powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1 -Assistant -SkipFlow
+
 # 单独运行全流程演示（报告落 runtime/e2e/demo-flow-report.json）
 conda run -n qiyu python scripts/demo-flow.py
 ```
 
-演示覆盖：health 与模型模式、五身份权限、真实模型意图抽取、查档→核对→幂等确认预约、经营中心只读聚合、权限边界 403，共 12 步。
+演示覆盖：health 与模型模式、五身份权限、配置的会话意图识别、查档→核对→幂等确认预约、经营中心只读聚合、权限边界 403，共 12 步。`-Assistant` 模式优先使用 `http://127.0.0.1:5190/` 与 `http://127.0.0.1:8030/docs`，实际端口以脚本输出为准。默认模式使用本地规则，AI 模式每轮回复会显示“在线模型”或“本地规则”。
 
 ### 首次环境准备
 
@@ -78,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
 
 ### 演示身份
 
-**免密多角色切换**（本机开发演示，`DEV_LOGIN=true` 时开启）：登录页提供 5 张「免密一键体验」角色卡片，点击即直接进入对应工作台；登录后也可点击右上角角色胶囊按钮，在下拉菜单中免密切换身份（自动注销旧会话、重置页面状态）。后端权限校验保持严格，不绕过任何接口鉴权。
+**免密多角色切换**（本机开发演示，`DEV_LOGIN=true` 时开启）：登录页可直接进入「管理门店」「我是顾客」或前台、美容师、只读身份；登录后也可点击右上角角色胶囊按钮，在下拉菜单中免密切换身份（自动注销旧会话、重置页面状态）。后端权限校验保持严格，不绕过任何接口鉴权。
 
 开发体验登录密码 `qiyu-demo`（手动使用「开发体验身份」登录时需要）：
 
@@ -151,3 +173,7 @@ MODEL_NAME=qwen/qwen4-35b-a3b
 ## 许可证
 
 本项目为本地开发与演示用途，未附带开源许可证；如需二次分发请联系维护者。
+
+## 本轮 AI 应用实现回写
+
+本轮已经在本机接入 AI 任务卡、基础预约回执、AI 质量观测、增长归因、发布清单和性能 smoke。对应文件包括 `apps/api/app/services/copilot_tasks.py`、`apps/api/app/api/ai_observability.py`、`apps/api/app/api/growth.py`、`apps/web/src/AttributionPanel.vue`、`scripts/release-manifest.py` 和 `scripts/performance-smoke.py`。真实平台回执、真实支付、平台 OAuth 和真实客户资料仍未接入。

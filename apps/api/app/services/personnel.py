@@ -2,7 +2,14 @@
 from datetime import timedelta
 from sqlalchemy import select
 from app.db.models import Account, Person, PersonnelReview, Event
-from app.services import booking, accounts, store_access
+from app.services import booking, accounts, store_access, role_mapping
+
+
+def permission_preview(s, role, code):
+    spec = role_mapping.mapping(s, code)
+    if not spec or not spec['active'] or spec['targetRole'] != role:
+        booking.fail('INVALID_PERSONNEL', '请选择与岗位匹配的有效权限组', 422)
+    return {'roleCode': code, 'roleName': spec['name'], 'permissions': sorted(spec['permissions'])}
 
 
 def view(s,person):
@@ -10,7 +17,8 @@ def view(s,person):
     return {'id':person.id,'name':person.name,'role':person.role,'active':person.active,
             'version':person.auth_epoch,'username':account.username if account else None,
             'mustChangePassword':bool(account and account.must_change_password),
-            'isAccessAdmin':person.can_manage_access}
+            'isAccessAdmin':person.can_manage_access, 'roleCode':role_mapping.role_code(person),
+            'canBook': person.can_book, 'canReply': role_mapping.has_permission(person, 'reception.reply', s)}
 
 
 def read(s,actor):
@@ -30,6 +38,8 @@ def propose(s,actor,pid,body):
     booking.lock_store(s,actor);owner=store_access.current_manager(s,actor,True)
     reason=body.reason.strip()
     if not reason:booking.fail('INVALID_PERSONNEL','请填写操作原因',422)
+    if body.kind!='create' and body.roleCode is not None:
+        booking.fail('INVALID_PERSONNEL', '已有人员不可通过此入口变更岗位', 422)
     if body.kind=='create':
         if pid or body.version is not None or not body.username or not body.name or not body.role or not body.password:
             booking.fail('INVALID_PERSONNEL','开通账号需姓名、登录账号、角色和临时密码',422)
@@ -38,6 +48,8 @@ def propose(s,actor,pid,body):
             booking.fail('ACCOUNT_EXISTS','登录账号已使用',409)
         data={'username':username,'name':body.name.strip(),'role':body.role,
               'passwordHash':accounts.hash_password(body.password.get_secret_value()),'reason':reason}
+        code = body.roleCode or ('beautician' if body.role == 'staff' else 'readonly')
+        data.update(permission_preview(s, body.role, code))
         if not data['name']:booking.fail('INVALID_PERSONNEL','姓名不能为空',422)
         expected=None;before=None
     else:
@@ -66,7 +78,7 @@ def propose(s,actor,pid,body):
         kind=body.kind,expected_epoch=expected,data=data,expires=booking.now()+timedelta(minutes=10))
     s.add(review);s.flush()
     return {'id':review.id,'kind':review.kind,'before':before,
-            'person':{k:v for k,v in data.items() if k in ('username','name','role')},
+            'person':{k:v for k,v in data.items() if k in ('username','name','role','roleName','roleCode','permissions')},
             'reason':reason,'expires':review.expires.isoformat()}
 
 
@@ -82,8 +94,11 @@ def confirm(s,actor,rid,key,inject_failure=False):
     if review.kind=='create':
         if s.scalar(select(Account.id).where(Account.username==review.data['username'])):
             booking.fail('ACCOUNT_EXISTS','登录账号已使用',409)
-        person=Person(id='P'+booking.uid(),store=owner.store,name=review.data['name'],role=review.data['role'],
-                      can_book=False,can_manage_access=False,active=True,data={})
+        code = review.data.get('roleCode')
+        if not code or permission_preview(s, review.data['role'], code)['permissions'] != review.data.get('permissions'):
+            booking.fail('STALE_PERSONNEL', '岗位授权已变化，请重新核对')
+        person=Person(id='P'+booking.uid(),store=owner.store,name=review.data['name'],role=review.data['role'],role_code=code,
+                      can_book=False,can_manage_access=False,active=True,data={'passwordOnly': True})
         s.add(person);s.flush()
         account=Account(id=booking.uid(),actor=person.id,username=review.data['username'],
             password_hash=review.data['passwordHash'],must_change_password=True,password_changed_at=booking.now())

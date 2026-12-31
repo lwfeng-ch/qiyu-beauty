@@ -78,7 +78,7 @@ class LedgerReconciliation(Base):
 
 class AppointmentWaitlist(Base):
     __tablename__ = 'appointment_waitlist'
-    __table_args__ = (CheckConstraint("status IN ('waiting','cancelled')", name='waitlist_status'),)
+    __table_args__ = (CheckConstraint("status IN ('waiting','cancelled','matched')", name='waitlist_status'),)
     id: Mapped[str] = mapped_column(String, primary_key=True)
     store: Mapped[str] = mapped_column(ForeignKey('stores.id'))
     customer: Mapped[str] = mapped_column(ForeignKey('people.id'))

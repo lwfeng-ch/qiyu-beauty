@@ -37,6 +37,8 @@ def target(s, current, pid):
 def propose(s, actor, pid, body):
     booking.lock_store(s,actor)
     current=current_manager(s,actor,True);person=target(s,current,pid)
+    if body.canBook and person.role_code=='readonly':
+        booking.fail('FORBIDDEN','只读岗位不能开通服务处理权，请先调整岗位',403)
     if person.access_revision!=body.version:
         booking.fail('STALE_ACCESS','权限已更新，请重新读取')
     if person.can_book==body.canBook or not body.reason.strip():
@@ -62,6 +64,8 @@ def confirm(s, actor, rid, key, inject_failure=False):
         booking.fail('KEY_REUSED','请求标识已用于另一张授权核对单')
     if review.result is not None:return review.result
     if review.expires<=booking.now():booking.fail('EXPIRED','授权核对单已过期')
+    if review.data['canBook'] and person.role_code=='readonly':
+        booking.fail('FORBIDDEN','只读岗位不能开通服务处理权',403)
     if person.access_revision!=review.expected_revision or view(person)!=review.data['before']:
         booking.fail('STALE_ACCESS','目标权限或资料已变化，请重新核对')
     before=view(person)

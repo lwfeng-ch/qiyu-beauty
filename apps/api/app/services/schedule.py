@@ -44,6 +44,8 @@ def item(a, role):
         result['extraFen'] = a.data['extraFen']
     if role == 'manager':
         result.update(actor=a.actor, source=a.data.get('source'), version=a.data.get('version'))
+    if a.data.get('exceptionKind') == 'absent':
+        result['status'] = '未到店'
     result['serviceStartedAt'] = a.service_started_at.astimezone(ZONE).isoformat() if a.service_started_at else None
     result['serviceCompletedAt'] = a.service_completed_at.astimezone(ZONE).isoformat() if a.service_completed_at else None
     return result

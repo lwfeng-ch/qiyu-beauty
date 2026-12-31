@@ -1,4 +1,10 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import './style.css'
+import './experience.css'
+import './pilot.css'
+import './elite.css'
+import './schedule-elite.css'
+import './booking-elite.css'
+import './tokens.css'
 createApp(App).mount('#app')

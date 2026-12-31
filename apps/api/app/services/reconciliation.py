@@ -1,5 +1,6 @@
 """Statement (CSV) reconciliation against recorded ledger payments; pure Python rules."""
 import csv
+from datetime import timezone
 import io
 from hashlib import sha256
 from sqlalchemy import select
@@ -71,7 +72,7 @@ def recon_view(row):
     data.pop('requestKey', None)
     data.pop('operator', None)
     return {'id': row.id, 'store': row.store, 'sourceName': row.source_name,
-            'createdAt': row.created_at.isoformat() if row.created_at else None, **data}
+            'createdAt': row.created_at.astimezone(timezone.utc).isoformat() if row.created_at else None, **data}
 
 
 def import_statement(s, actor, data):

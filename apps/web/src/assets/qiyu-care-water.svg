@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 144" fill="none">
+  <rect width="360" height="144" fill="#E1EBE9"/>
+  <circle cx="167" cy="60" r="59" fill="#F6F3E9"/>
+  <path d="M0 39q78-13 147 30t213-13v88H0" fill="#C2D7D3"/>
+  <path d="M0 99q59-47 166-7t194-7v59H0" fill="#A8C6C2"/>
+  <g stroke="#F8FBF7" stroke-width="1.6" opacity=".8">
+    <path d="M-2 110q75-57 170-13t194-2m-364 22q75-57 170-13t194-2m-364 22q75-57 170-13t194-2"/>
+    <ellipse cx="181" cy="109" rx="82" ry="22"/>
+    <ellipse cx="181" cy="108" rx="61" ry="15"/>
+    <ellipse cx="181" cy="108" rx="44" ry="10"/>
+  </g>
+  <path d="M181 16c-5 19-35 41-35 61a35 35 0 0 0 70 0c0-20-30-42-35-61Z" fill="#EEF8F4" fill-opacity=".82" stroke="#456C6F" stroke-width="1.9"/>
+  <path d="M150 75c19 9 38-14 61-3 7 24-18 44-41 33-14-6-21-15-20-30Z" fill="#8CB0AC" fill-opacity=".8"/>
+  <path d="M155 79c2 12 10 19 22 22m-7-52c-6 8-11 13-13 21" stroke="#FFF" stroke-linecap="round" stroke-width="4.5"/>
+  <path d="M223 34q2 11 13 13-11 2-13 13-2-11-13-13 11-2 13-13Zm-97 4q2 6 8 8-6 2-8 8-2-6-8-8 6-2 8-8Z" fill="#518A8B"/>
+  <g stroke="#527A7B" stroke-width="1.4"><circle cx="107" cy="76" r="10"/><circle cx="127" cy="62" r="3"/><circle cx="247" cy="74" r="6"/></g>
+  <circle cx="240" cy="27" r="5" fill="#FFF"/>
+</svg>

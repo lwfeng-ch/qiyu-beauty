@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 from hashlib import sha256
 import json
@@ -42,6 +42,26 @@ def benefits(s,actor,pid):
     p=person(s,actor,pid)
     return {'customer':p.id,'name':p.name,**p.data}
 
+def eligible_cards(customer: Person, service_id: str, day: date):
+    """Only unambiguous, usable cards may reduce a quote or be redeemed."""
+    cards = [c for c in customer.data.get('cards', []) if isinstance(c,dict) and c.get('id')]
+    ids = [str(c['id']) for c in cards]
+    for card in cards:
+        if (not customer.active or card.get('active', True) is not True
+                or type(card.get('remaining')) is not int or card['remaining'] <= 0
+                or str(card.get('serviceId')) != str(service_id) or ids.count(str(card['id'])) != 1):
+            continue
+        try:
+            if date.fromisoformat(card.get('validThrough', '')) >= day:
+                yield card
+        except (TypeError,ValueError):
+            continue
+
+
+def eligible_card(customer: Person, service_id: str, day: date):
+    return next(eligible_cards(customer, service_id, day), None)
+
+
 def snapshot(s,actor,c,exclude_appointment=None):
     customer=person(s,actor,c['customer'],booking=True)
     svc=s.scalar(select(Service).where(Service.id==c['service']).with_for_update())
@@ -64,7 +84,7 @@ def snapshot(s,actor,c,exclude_appointment=None):
     if c.get('latestEnd') and end>datetime.fromisoformat(c['latestEnd']):
         late=int((end-datetime.fromisoformat(c['latestEnd'])).total_seconds()/60)
         fail('TOO_LATE',f'护理结束超过最晚离店时间 {late} 分钟')
-    card=next((x for x in customer.data.get('cards',[]) if str(x['serviceId'])==svc.id and x['remaining']>0 and x['validThrough']>=local.date().isoformat()),None) if c.get('allowExistingCard',True) else None
+    card=eligible_card(customer, svc.id, local.date()) if c.get('allowExistingCard', True) else None
     extra=0 if card else svc.data['priceFen']
     if c.get('budgetFen') is not None and extra>c['budgetFen']: fail('OVER_BUDGET',f'预计另付 {extra/100:g} 元，超预算 {(extra-c["budgetFen"])/100:g} 元')
     overlap_query=select(Appointment).where(Appointment.store==actor.store,Appointment.status!='cancelled',Appointment.start<end,Appointment.end>local)
@@ -101,6 +121,8 @@ def validate(s,actor,q,version):
 def view(a,role):
     zone=timezone(timedelta(hours=8))
     d={'id':a.id,'customer':a.customer,'staff':a.staff,'start':a.start.astimezone(zone).isoformat(),'end':a.end.astimezone(zone).isoformat(),'status':{'scheduled':'待到店','arrived':'已到店','cancelled':'已取消','in_service':'服务中','completed':'已完成'}[a.status],'appointmentVersion':a.revision,'serviceName':a.data['serviceName'],'customerName':a.data['customerName']}
+    if a.data.get('exceptionKind') == 'absent':
+        d['status'] = '未到店'
     d['serviceStartedAt'] = a.service_started_at.astimezone(zone).isoformat() if a.service_started_at else None
     d['serviceCompletedAt'] = a.service_completed_at.astimezone(zone).isoformat() if a.service_completed_at else None
     if role!='staff': d.update(extraFen=a.data['extraFen'],actor=a.actor)
@@ -126,6 +148,12 @@ def confirm(s,actor,body,inject_failure=False):
     if fresh!=q.data: fail('FACT_CHANGED','价格、权益或资源已变化，请重新查档并核对')
     a=Appointment(id='HX'+uid()[:16].upper(),quote=q.id,store=actor.store,actor=actor.id,customer=q.customer,staff=fresh['staff'],bed=fresh['bed'],start=datetime.fromisoformat(fresh['start']),end=datetime.fromisoformat(fresh['end']),data={**fresh,'source':'manager' if actor.role=='manager' else 'customer','version':q.version,'confirmedBy':actor.id,'reviewId':r.id})
     s.add(a); s.flush()
+    from app.services import entry, journey
+    if fresh['conditions'].get('queueId'):
+        from app.services import walkins
+        walkins.booked(s, actor, a, fresh['conditions']['queueId'])
+    entry.resolve_waitlist(s, a)
+    journey.link_visit(s, actor, a, fresh['conditions'])
     if inject_failure: raise RuntimeError('injected failure after reservation insert')
     s.add(Receipt(id=uid(),store=actor.store,actor=actor.id,key=body.key,fingerprint=fingerprint,appointment=a.id))
     s.add(Event(id=uid(),actor=actor.id,kind='confirmed',data={'appointment':a.id,'customer':q.customer,'quote':q.id,'version':q.version}))

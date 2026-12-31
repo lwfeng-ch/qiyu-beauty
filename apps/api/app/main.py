@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.db import Session
-from app.db.models import Person, Login, Task, Message, Appointment
+from app.db.models import Account, Person, Login, Task, Message, Appointment
 from app.services.booking import uid,now,fail,lock_store,quote,review,confirm,view,benefits,task_owned
 from app.agents.workflow import run,resume
 from app.auth import identity
@@ -32,7 +32,20 @@ from app.api.retention import router as retention_router
 from app.api.marketing_content import router as marketing_router
 from app.api.agent_workflow import router as agent_workflow_router
 from app.api.analytics import router as analytics_router
-from app.services import accounts as account_service, role_mapping
+from app.api.ai_observability import router as ai_observability_router
+from app.api.growth import router as growth_router
+from app.api.business_brief import router as business_brief_router
+from app.api.concierge import router as concierge_router
+from app.api.promo_studio import router as promo_studio_router
+from app.api.draft_assist import router as draft_assist_router
+from app.services import accounts as account_service, role_mapping, concierge, reception, journey
+from app.api.entry import router as entry_router
+from app.api.copilot import router as copilot_router
+from app.api.walkins import router as walkins_router
+from app.api.distribution import router as distribution_router
+from app.api.settlements import router as settlements_router
+from app.api.team_ops import router as team_ops_router
+from app.api.journey import router as journey_router
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -42,6 +55,17 @@ async def lifespan(app):
     yield
 
 app=FastAPI(title='栖屿美业智能经营系统',version='0.2.0',lifespan=lifespan)
+app.include_router(copilot_router)
+app.include_router(entry_router)
+app.include_router(walkins_router)
+app.include_router(distribution_router)
+app.include_router(settlements_router)
+app.include_router(team_ops_router)
+app.include_router(journey_router)
+app.include_router(promo_studio_router)
+app.include_router(draft_assist_router)
+app.include_router(business_brief_router)
+app.include_router(concierge_router)
 app.include_router(publishing_router)
 app.include_router(queue_router)
 app.include_router(account_check_router)
@@ -60,6 +84,8 @@ app.include_router(retention_router)
 app.include_router(marketing_router)
 app.include_router(agent_workflow_router)
 app.include_router(analytics_router)
+app.include_router(ai_observability_router)
+app.include_router(growth_router)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request, exc):
@@ -75,7 +101,7 @@ def _dev_host_allowed(host):
         ip=ipaddress.ip_address(host)
     except ValueError:
         return False
-    return ip.is_loopback or ip.is_private
+    return ip.is_loopback
 
 class Input(BaseModel): model_config=ConfigDict(extra='forbid')
 class Credentials(Input): account:str; password:str
@@ -84,13 +110,16 @@ class QuoteInput(Input):
     latestEnd:AwareDatetime|None=None
     budgetFen:int|None=Field(default=None,ge=0)
     allowExistingCard:bool=True
+    source:str|None=Field(default=None,min_length=1,max_length=64,pattern=r'^[a-zA-Z0-9_-]+$')
+    originAppointment:str|None=Field(default=None,min_length=1,max_length=120)
+    queueId:str|None=Field(default=None,min_length=1,max_length=120)
 class ReviewInput(Input): quoteId:str; version:int
 class ConfirmInput(ReviewInput): reviewId:str; key:str=Field(min_length=1,max_length=100)
 class MessageInput(Input): text:str=Field(min_length=1,max_length=2000); clientId:str; version:int
 class VersionInput(Input): version:int
 
 @app.get('/health')
-def health(): return {'application':'qiyu','mode':os.getenv('MODEL_MODE','stub')}
+def health(): return {'application':'qiyu','mode':os.getenv('MODEL_MODE','stub'), 'assistant':os.getenv('QIYU_COPILOT_MODE','local')}
 
 @app.post('/dev/login')
 def login(body:Credentials,request:Request):
@@ -98,7 +127,14 @@ def login(body:Credentials,request:Request):
     if body.password!='qiyu-demo': fail('UNAUTHORIZED','测试密码错误',401)
     with Session.begin() as s:
         person=s.get(Person,body.account)
-        if not person or not person.active: fail('UNAUTHORIZED','测试账号不存在或已停用',401)
+        if (not person or not person.active or (person.data or {}).get('selfRegistered')
+                or person.id.startswith('GC-') or (person.data or {}).get('passwordOnly')):
+            fail('UNAUTHORIZED','测试账号不存在或已停用',401)
+        if (person.data.get('passwordOnly') is not False
+                and not (person.id in ('DEMO_M1','DEMO_F1','DEMO_E1','DEMO_C1')
+                         and person.data.get('sampleDataset') == 'workbench-v1')
+                and s.scalar(select(Account.id).where(Account.actor==person.id))):
+            fail('UNAUTHORIZED','请使用本人的账号密码登录',401)
         token=secrets.token_urlsafe(32); s.add(Login(token=sha256(token.encode()).hexdigest(),actor=body.account,expires=now()+timedelta(hours=8),kind='development',auth_epoch=person.auth_epoch))
     return {'token':token}
 
@@ -107,7 +143,7 @@ def me(a=Depends(identity)):
     with Session() as s:
         code=role_mapping.role_code(a)
         spec=role_mapping.mapping(s,code) or {'permissions':[]}
-        return {'id':a.id,'name':a.name,'role':a.role,'store':a.store,'canBook':a.can_book,'canManageAccess':a.can_manage_access,'canPublish':can_publish(s,a),'roleCode':code,'permissions':list(spec.get('permissions') or []),**account_service.profile(s,a)}
+        return {'id':a.id,'name':a.name,'role':a.role,'store':a.store,'canBook':a.can_book,'canManageAccess':a.can_manage_access,'canPublish':can_publish(s,a),'roleCode':code,'mappedRole':bool(a.role_code),'permissions':role_mapping.permissions_for(a,s),**account_service.profile(s,a)}
 
 @app.get('/catalog')
 def catalog(a=Depends(identity)):
@@ -120,8 +156,10 @@ def get_benefits(pid:str,a=Depends(identity)):
 
 @app.post('/quotes')
 def get_quote(b:QuoteInput,a=Depends(identity)):
-    c=b.model_dump(mode='json')
-    with Session.begin() as s: return quote(s,a,c)
+    c=b.model_dump(mode='json',exclude_none=True)
+    with Session.begin() as s:
+        journey.validate_links(s,a,c)
+        return quote(s,a,c)
 
 @app.post('/reviews')
 def get_review(b:ReviewInput,a=Depends(identity)):
@@ -164,6 +202,7 @@ def cancel(tid:str,b:VersionInput,a=Depends(identity)):
     with Session.begin() as s:
         lock_store(s,a); t=task_owned(s,a,tid)
         if t.version!=b.version or t.status=='已完成': fail('STALE','任务已更新或完成')
+        t.human=False
         t.version+=1; t.status='已取消'; t.result={'message':'任务已取消'}; return task_view(t)
 
 @app.post('/tasks/{tid}/resume')
@@ -176,7 +215,9 @@ def messages(tid:str,a=Depends(identity)):
     with Session() as s:
         t=s.get(Task,tid)
         if not t or t.store!=a.store or (t.actor!=a.id and not(a.role=='manager' and t.human)): fail('NOT_FOUND','会话不存在',404)
-        return [{'actor':m.actor,'text':m.body,'result':m.result} for m in s.scalars(select(Message).where(Message.task==tid))]
+        if t.actor != a.id:
+            role_mapping.require_permission(s, a, 'reception.view')
+        return [{'actor':m.actor,'text':m.body,'result':m.result,'fromGuest':m.actor==t.actor} for m in s.scalars(select(Message).where(Message.task==tid))]
 
 @app.post('/conversations/{tid}/messages')
 def message(tid:str,b:MessageInput,a=Depends(identity)):
@@ -188,9 +229,13 @@ def message(tid:str,b:MessageInput,a=Depends(identity)):
             return task_view(t)
         if t.version!=b.version or t.status in ('已取消','已完成'): fail('STALE','会话已更新，请刷新')
         t.version+=1; v=t.version
-        if any(x in b.text for x in ('投诉','店长处理','真人','不舒服')):
-            t.human=True; t.status='待人工'; t.result={'message':'已转店长，暂停自动推荐。'}
+        if not t.human and concierge.HUMAN.search(b.text):
+            reception.request(t)
+        elif t.human and not t.result.get('waitingSince'):
+            t.result = {**t.result, 'waitingSince':now().isoformat()}
         s.add(Message(id=uid(),task=tid,client_id=b.clientId,actor=a.id,body=b.text,result={}))
+        if t.human:
+            return task_view(t)
     result=run(tid,a.id,b.text,v,auth_epoch=a.auth_epoch)
     with Session.begin() as s:
         lock_store(s,a); t=task_owned(s,a,tid)
@@ -201,7 +246,10 @@ def message(tid:str,b:MessageInput,a=Depends(identity)):
 def handoffs(a=Depends(identity)):
     with Session() as s:
         role_mapping.require_permission(s,a,'reception.view')
-        return [task_view(t) for t in s.scalars(select(Task).where(Task.store==a.store,Task.human==True))]
+        rows = s.execute(select(Task, Person.name).join(Person, Person.id == Task.actor).where(
+            Task.store == a.store, Person.store == a.store, Task.human.is_(True)
+        ).order_by(Task.status == '人工处理中', Person.name, Task.id))
+        return [{**task_view(task), 'customerName': name, **reception.status(task)} for task, name in rows]
 
 @app.post('/handoffs/{tid}/reply')
 def reply(tid:str,b:MessageInput,a=Depends(identity)):
@@ -209,6 +257,12 @@ def reply(tid:str,b:MessageInput,a=Depends(identity)):
         lock_store(s,a); role_mapping.require_permission(s,a,'reception.reply'); t=s.get(Task,tid)
         if not t or t.store!=a.store or not t.human: fail('NOT_FOUND','待人工会话不存在',404)
         prior=s.scalar(select(Message).where(Message.task==tid,Message.client_id==b.clientId))
-        if prior: return {'message':'回复已发送'}
-        t.status='人工处理中'; s.add(Message(id=uid(),task=tid,client_id=b.clientId,actor=a.id,body=b.text,result={}))
+        if prior:
+            if prior.actor != a.id or prior.body != b.text:
+                fail('KEY_REUSED','消息标识已使用')
+            return {'message':'回复已发送'}
+        if not b.text.strip():
+            fail('EMPTY','请输入回复内容',422)
+        reception.before_reply(s,a,t)
+        s.add(Message(id=uid(),task=tid,client_id=b.clientId,actor=a.id,body=b.text,result={}))
         return {'message':'回复已发送'}

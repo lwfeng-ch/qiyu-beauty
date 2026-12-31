@@ -1,7 +1,12 @@
 import os
+# Store fixtures assert UTC database timestamps regardless of the local cluster timezone.
+os.environ['PGTZ']='UTC'
 os.environ['DATABASE_URL']='postgresql+psycopg://qiyu:qiyu_local_only@127.0.0.1:55432/qiyu_test'
 os.environ['DEV_LOGIN']='true'
 os.environ['MODEL_MODE']='stub'
+os.environ['QIYU_COPILOT_MODE']='local'
+os.environ['QIYU_DOUYIN_LIVE']='0'
+os.environ['QIYU_DRAFT_ASSIST']='false'
 import pytest
 from datetime import datetime
 from sqlalchemy import text
@@ -30,7 +35,7 @@ def fresh(monkeypatch,tmp_path):
     assert engine.url.database=='qiyu_test'
     monkeypatch.setenv('PUBLISH_STORAGE_DIR',str(tmp_path/'publishing'))
     with engine.begin() as c:
-        c.execute(text('TRUNCATE dashboards, workflow_runs, workflows, agent_profiles, publish_records, marketing_assets, marketing_contents, follow_up_tasks, appointment_waitlist, ledger_reconciliations, ledger_refunds, ledger_payments, ledger_orders, messages, events, receipts, appointments, reviews, quotes, tasks, logins, services, people, stores, role_mappings CASCADE'))
+        c.execute(text('TRUNCATE operation_records, dashboards, workflow_runs, workflows, agent_profiles, publish_records, marketing_assets, marketing_contents, follow_up_tasks, appointment_waitlist, ledger_reconciliations, ledger_refunds, ledger_payments, ledger_orders, messages, events, receipts, appointments, reviews, quotes, tasks, logins, services, people, stores, role_mappings CASCADE'))
     seed()
     monkeypatch.setattr('app.services.booking.now',lambda:datetime.fromisoformat('2027-03-01T10:00:00+08:00'))
     monkeypatch.setattr('app.agents.workflow.clock',lambda:datetime.fromisoformat('2027-03-01T10:00:00+08:00'))

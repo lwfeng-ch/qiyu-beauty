@@ -19,13 +19,14 @@ assert api.get('/workspace',headers=headers).json()['store']['sampleData']
 checks=[]
 def nav(page,name):
  if page.viewport_size['width']<750:page.get_by_role('button',name='展开菜单',exact=True).click()
- group=page.locator('.app-sidebar details').filter(has=page.get_by_text('账号与管理',exact=True))
+ group=page.locator('.app-sidebar details').filter(has=page.get_by_text('设置',exact=True))
  if group.get_attribute('open') is None:group.locator('summary').click()
  page.locator('.app-sidebar .nav-button').filter(has_text=name).click()
 def login(browser,username,password,width=1440):
  context=browser.new_context(viewport={'width':width,'height':1000});context.set_default_timeout(15000)
  page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  page.goto('http://127.0.0.1:5174/',wait_until='networkidle')
+ page.locator('.credential-box summary').click()
  page.get_by_label('登录账号',exact=True).fill(username);page.get_by_label('登录密码',exact=True).fill(password)
  page.get_by_role('button',name='登录工作台',exact=True).click()
  return context,page,errors
@@ -132,7 +133,7 @@ with sync_playwright() as p:
   page.screenshot(path='runtime/accounts-'+username+'.png',full_page=True)
   if page.viewport_size['width']<750:page.get_by_role('button',name='展开菜单',exact=True).click()
   page.get_by_role('button',name='退出登录',exact=True).click()
-  expect(page.get_by_role('button',name='登录工作台',exact=True)).to_be_visible()
+  expect(page.locator('.credential-box summary')).to_be_visible()
   assert api.get('/me',headers={'Authorization':'Bearer '+bearer}).status_code==401
   assert not errors,errors;context.close()
  common=set(r['id'] for r in records['demo.manager']) & set(r['id'] for r in records['demo.staff']) & set(r['id'] for r in records['demo.customer'])

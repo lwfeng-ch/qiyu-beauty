@@ -96,6 +96,8 @@ def _generate(template, channel, store_name, service):
         price_text = _price_text(int((service.data or {}).get('priceFen') or 0))
         if channel == 'douyin':
             title = f'{svc_name}｜{store_name}到店体验'
+            if len(title) > 20:
+                title = svc_name if len(svc_name) <= 20 else '到店护理指南'
         elif channel == 'wechat':
             title = f'{store_name}｜{svc_name}到店体验'
         elif channel == 'moment':
@@ -103,7 +105,7 @@ def _generate(template, channel, store_name, service):
         else:
             title = f'{svc_name}到店体验'
         text = (
-            f'{store_name}的{svc_name}，全程约 {minutes} 分钟，到店体验价 {price_text} 元。'
+            f'{store_name}的{svc_name}，全程约 {minutes} 分钟，门店价 {price_text} 元。'
             '到店前可以先在线咨询，我们会结合你的皮肤状态给出护理建议，具体安排以门店当日预约为准。'
         )
         topics.append(f'#{svc_name}')

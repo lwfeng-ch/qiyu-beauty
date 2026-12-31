@@ -42,7 +42,7 @@ def snapshot(s, actor):
         metrics.append({'label': '我的咨询任务', 'value': task_count, 'unit': '项', 'icon': 'task', 'target': '任务记录'})
     hour = now.hour
     return {'today': now.date().isoformat(), 'greeting': '早上好' if 5 <= hour < 12 else '下午好' if 12 <= hour < 18 else '晚上好',
-        'store': {'id': store.id, 'name': store.data['name'], 'opens': store.data['opens'], 'closes': store.data['closes'],
+        'store': {'id': store.id, 'name': store.data['name'], 'opens': store.data['opens'], 'closes': store.data['closes'], 'step': store.data['step'],
                   'sampleData': store.data.get('sampleDataset') == 'workbench-v1'},
         'role': current.role, 'metrics': metrics, 'appointments': today['appointments'][:6],
         'todayTotal': today['summary']['appointments'], 'nextAppointmentDate': today['nextAppointmentDate'],

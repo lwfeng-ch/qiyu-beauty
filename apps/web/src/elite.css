@@ -1,0 +1,83 @@
+/* Product UI polish layer: quiet editorial surfaces, strong hierarchy, fewer boxed forms. */
+:root{
+ --elite-bg:#f6f6f8;--elite-surface:#fff;--elite-ink:#231f22;--elite-muted:#6b6870;
+ --elite-line:#e5e4e9;--elite-rose:#923b51;--elite-plum:#35232d;--elite-sage:#286854;
+ --elite-radius:16px;--elite-shadow:0 7px 22px rgba(36,22,32,.045);
+}
+body{background:var(--elite-bg);color:var(--elite-ink)}
+.layout .workspace-body{max-width:1500px;padding-top:36px}
+.workspace-body>.page-heading,.workspace-body>.brief-top,.workspace-body>.retention>.page-heading,
+.workspace-body>.schedule-page .schedule-heading,.workspace-body>.marketing-page>.page-heading{
+ max-width:1180px;margin:0 auto 22px;
+}
+.workspace-body .page-heading h1,.workspace-body .brief-top h1{font-size:clamp(26px,2.4vw,36px);font-weight:650;letter-spacing:-.035em;color:var(--elite-ink)}
+.workspace-body .page-heading p,.workspace-body .brief-top p{font-size:14px;color:var(--elite-muted);margin-top:8px;line-height:1.75}
+.workspace-body .eyebrow{display:none}
+.workspace-body .panel{border:1px solid var(--elite-line);border-radius:var(--elite-radius);box-shadow:var(--elite-shadow);background:var(--elite-surface)}
+.workspace-body .page-heading+.error,.workspace-body>.error{max-width:1180px;margin:0 auto 16px}
+.workspace-body .panel-title{gap:12px;margin-bottom:18px}
+.workspace-body .panel-title h2,.workspace-body .brief h2{font-size:17px;font-weight:650;letter-spacing:-.01em}
+.workspace-body button:not(.nav-button):not(.mobile-menu):not(.text-button):not(.cp-link):not(.cp-chip):not(.wb-action){
+ border-radius:10px;box-shadow:none;min-height:42px;font-weight:560;
+}
+.workspace-body .secondary,.workspace-body .soft-button{background:#f7eff2;color:#78354b;border-color:#ecdfe5}
+.workspace-body .text-button{background:transparent;color:#6c646b;border:0}
+.workspace-body input,.workspace-body select,.workspace-body textarea{border-color:var(--elite-line);background:#fff;border-radius:10px;min-height:42px}
+.workspace-body label{font-size:13px;color:#605861;gap:7px}
+.workspace-body .form,.workspace-body .booking-help,.workspace-body .booking-page .panel{border-radius:var(--elite-radius)}
+.workspace-body .form-grid{gap:18px}
+.workspace-body table{border-collapse:separate;border-spacing:0;overflow:hidden;border:1px solid var(--elite-line);border-radius:12px}
+.workspace-body th{background:#f7f4f6;color:#5a515b;font-weight:600;border-bottom:1px solid var(--elite-line)}
+.workspace-body td{border-bottom:1px solid #efedf0}
+.workspace-body tr:last-child td{border-bottom:0}
+.workspace-body .status-tag{border-radius:7px;padding:4px 9px;background:#f7f0e7;color:#805f2d}
+.workspace-body .page-heading~.panel,.workspace-body .page-heading~.two-col,.workspace-body .page-heading~.human-layout,
+.workspace-body .page-heading~.booking-form-layout,.workspace-body .page-heading~.schedule-toolbar,
+.workspace-body .brief,.workspace-body .retention,.workspace-body .marketing-page,.workspace-body .schedule-page{
+ max-width:1180px;margin-left:auto;margin-right:auto;
+}
+.workspace-body .two-col{gap:18px}
+.workspace-body .human-layout{gap:18px}
+.workspace-body .human-thread{border-bottom:1px solid #efedf0;padding:14px 8px}
+.workspace-body .human-thread:hover,.workspace-body .personnel-row:hover,.workspace-body .profile-row:hover{background:#faf7f8}
+.workspace-body .schedule-summary{border-radius:var(--elite-radius);border:1px solid var(--elite-line);box-shadow:var(--elite-shadow);background:#fff}
+.workspace-body .schedule-summary b{font-size:25px;font-weight:650}
+.workspace-body .schedule-toolbar,.workspace-body .schedule-filters{background:#fff;border:1px solid var(--elite-line);border-radius:12px;padding:12px 14px}
+.workspace-body .schedule-toolbar{box-shadow:var(--elite-shadow);margin-bottom:12px}
+.workspace-body .schedule-scroll{border-radius:var(--elite-radius);border:1px solid var(--elite-line);background:#fff;box-shadow:var(--elite-shadow);overflow:auto}
+.workspace-body .timeline-slot{border-radius:10px;box-shadow:none}
+.workspace-body .empty-panel{padding:54px 24px;background:#fff}
+.workspace-body .result-note{border-left:3px solid var(--elite-rose);border-radius:0 8px 8px 0;background:#faf4f6;padding:11px 14px}
+.workspace-body .block{padding:22px}
+.workspace-body .marketing-page{display:grid;gap:18px}
+.workspace-body .marketing-page> .block{background:#fff}
+.workspace-body .brief-ask{background:#fff;border-top:3px solid #c48b9b}
+.workspace-body .brief-sums{padding:20px 0}
+.workspace-body .brief-data,.workspace-body .brief-doc{background:#fff}
+.workspace-body .access-row,.workspace-body .personnel-row{border-bottom:1px solid #efedf0;padding:15px 8px}
+.workspace-body .access-row:last-child,.workspace-body .personnel-row:last-child{border-bottom:0}
+.workspace-body .j-banner,.workspace-body .wb-primary{box-shadow:none}
+.workspace-body .j-item{padding:18px 8px}
+.workspace-body .j-facts{background:#f8f7f8;border:1px solid #efedf0}
+.workspace-body .team{background:transparent}
+.workspace-body .team .panel{box-shadow:var(--elite-shadow)}
+.workspace-body .team .tabs{background:#fff;border:1px solid var(--elite-line);border-radius:12px;padding:5px}
+.workspace-body .team .tabs button.active{background:#f6eaef;color:var(--elite-rose);border-radius:8px}
+@media(max-width:750px){
+ .layout .workspace-body{padding:22px 14px 88px}
+ .workspace-body>.page-heading,.workspace-body>.brief-top,.workspace-body>.retention>.page-heading,
+ .workspace-body>.schedule-page .schedule-heading,.workspace-body>.marketing-page>.page-heading,
+ .workspace-body .page-heading~.panel,.workspace-body .page-heading~.two-col,.workspace-body .page-heading~.human-layout,
+ .workspace-body .page-heading~.booking-form-layout,.workspace-body .page-heading~.schedule-toolbar,
+ .workspace-body .brief,.workspace-body .retention,.workspace-body .marketing-page,.workspace-body .schedule-page{max-width:none}
+ .workspace-body .page-heading h1,.workspace-body .brief-top h1{font-size:25px}
+ .workspace-body .panel{border-radius:14px}
+ .workspace-body .block{padding:16px}
+ .workspace-body table{font-size:13px}
+ .workspace-body .two-col{grid-template-columns:1fr}
+ .workspace-body .schedule-toolbar,.workspace-body .schedule-filters{padding:10px;gap:8px}
+ .workspace-body .form-grid{grid-template-columns:1fr}
+ .workspace-body .panel-title{margin-bottom:14px}
+ .workspace-body .timeline{min-width:640px}
+}
+

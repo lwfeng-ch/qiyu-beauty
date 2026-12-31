@@ -46,7 +46,9 @@ def _followup_view(row):
             'customerName': data.get('customerName'), 'kind': row.kind, 'status': row.status,
             'dueDate': row.due_date, 'summary': data.get('summary'), 'note': data.get('note'),
             'revision': row.revision, 'createdAt': row.created_at.isoformat() if row.created_at else None,
-            'confirmedAt': data.get('confirmedAt'), 'cancelledAt': data.get('cancelledAt')}
+            'confirmedAt': data.get('confirmedAt'), 'cancelledAt': data.get('cancelledAt'),
+            'outcome': data.get('outcome'), 'resultNote': data.get('resultNote'),
+            'nextAppointment': data.get('nextAppointment')}
 
 
 def update_prefs(s, actor, cid, body):

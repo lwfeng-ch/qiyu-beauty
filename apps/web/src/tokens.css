@@ -1,0 +1,112 @@
+/* QIYU interface tokens. Keep component styles local, use these values for shared surfaces and states. */
+:root {
+  --qiyu-bg: #f6f6f8;
+  --qiyu-surface: #ffffff;
+  --qiyu-surface-soft: #fbf8f8;
+  --qiyu-ink: #2b2320;
+  --qiyu-muted: #6e6663;
+  --qiyu-line: #e6dfe1;
+  --qiyu-rose: #923b51;
+  --qiyu-rose-soft: #f8edf1;
+  --qiyu-plum: #35232d;
+  --qiyu-success: #2d6e58;
+  --qiyu-warning: #906a2c;
+  --qiyu-danger: #a43c38;
+  --qiyu-radius-sm: 10px;
+  --qiyu-radius-md: 14px;
+  --qiyu-radius-lg: 18px;
+  --qiyu-shadow-sm: 0 3px 12px rgba(43, 35, 32, .04);
+  --qiyu-shadow-md: 0 10px 30px rgba(43, 35, 32, .07);
+  --qiyu-space-1: 4px;
+  --qiyu-space-2: 8px;
+  --qiyu-space-3: 12px;
+  --qiyu-space-4: 16px;
+  --qiyu-space-5: 20px;
+  --qiyu-space-6: 24px;
+  --qiyu-space-7: 32px;
+  --qiyu-focus: 0 0 0 3px rgba(146, 59, 81, .18);
+}
+
+body {
+  background: var(--qiyu-bg);
+  color: var(--qiyu-ink);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: none;
+  box-shadow: var(--qiyu-focus);
+}
+
+.qiyu-page-shell {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+}
+
+.qiyu-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--qiyu-space-5);
+  margin-bottom: var(--qiyu-space-6);
+}
+
+.qiyu-page-header h1 {
+  margin: 0;
+  font-size: clamp(26px, 2.5vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+.qiyu-page-header p {
+  margin: 8px 0 0;
+  color: var(--qiyu-muted);
+  font-size: 14px;
+}
+
+.qiyu-panel {
+  border: 1px solid var(--qiyu-line);
+  border-radius: var(--qiyu-radius-lg);
+  background: var(--qiyu-surface);
+  box-shadow: var(--qiyu-shadow-sm);
+}
+
+.qiyu-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--qiyu-rose-soft);
+  color: var(--qiyu-rose);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.qiyu-empty {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  padding: var(--qiyu-space-7);
+  color: var(--qiyu-muted);
+  text-align: center;
+}
+
+@media (max-width: 750px) {
+  .qiyu-page-header {
+    display: block;
+    margin-bottom: var(--qiyu-space-5);
+  }
+
+  .qiyu-page-header h1 {
+    font-size: 25px;
+  }
+
+  .qiyu-page-header p {
+    font-size: 13px;
+  }
+}

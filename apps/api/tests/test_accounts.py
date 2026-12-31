@@ -86,6 +86,12 @@ def test_failed_attempt_lock_survives_requests_and_returns_generic_errors(client
 def test_disable_enable_and_reset_invalidate_real_and_development_sessions(client):
     owner,p,_=create(client)
     real=change(client,headers(login(client)))
+    # Normal personnel accounts cannot use the demo password. Explicitly provision
+    # a development fixture to verify both session types are revoked on disable.
+    assert client.post('/dev/login',json={'account':p['id'],'password':'qiyu-demo'}).status_code==401
+    with Session.begin() as s:
+        staff=s.get(Person,p['id'])
+        staff.data={**staff.data,'passwordOnly':False}
     dev=auth(client,p['id'])
     modify(client,owner,p['id'],'disable')
     assert client.get('/me',headers=real).status_code==401

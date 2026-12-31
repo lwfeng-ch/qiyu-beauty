@@ -23,7 +23,7 @@ def seed():
         for sid in ('H2','H3'):
             for prefix,role in [('M','manager'),('C','customer')]:
                 pid=prefix+sid
-                if not s.get(Person,pid): s.add(Person(id=pid,store=sid,name='隔离账号',role=role,can_book=False,data={}))
+                if not s.get(Person,pid): s.add(Person(id=pid,store=sid,name='隔离账号',role=role,role_code='store_manager' if role=='manager' else 'customer',can_book=False,data={}))
         for v in fixture['services']:
             if not s.get(Service,str(v['id'])): s.add(Service(id=str(v['id']),store='H1',data=v))
         s.flush()
