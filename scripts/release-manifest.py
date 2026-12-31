@@ -155,6 +155,11 @@ def main() -> int:
         ROOT / 'runtime' / 'logs' / 'assistant-full.log',
         ROOT / 'runtime' / 'logs' / 'assistant-focused.log',
         ROOT / 'runtime' / 'logs' / 'ui-end-build.log',
+        ROOT / 'runtime' / 'logs' / 'p1-focused.log',
+        ROOT / 'runtime' / 'logs' / 'p1-ui-build.log',
+        ROOT / 'runtime' / 'logs' / 'p1-full.log',
+        ROOT / 'runtime' / 'logs' / 'p2p3-focused.log',
+        ROOT / 'runtime' / 'logs' / 'p2p3-ui-build.log',
     ]
     environment = {
         'QIYU_COPILOT_MODE': os.getenv('QIYU_COPILOT_MODE', ''),
@@ -186,8 +191,16 @@ def main() -> int:
     manifest['health'] = health
     performance_path = ROOT / 'runtime' / 'performance-smoke.json'
     browser_path = ROOT / 'runtime' / 'e2e' / 'ai-completion-browser-report.json'
+    p1_browser_path = ROOT / 'runtime' / 'e2e' / 'p1-browser-report.json'
+    p1_openapi_path = ROOT / 'runtime' / 'openapi-p1-snapshot.json'
+    p1_refresh_path = ROOT / 'runtime' / 'p1-api-refresh.json'
+    p2p3_browser_path = ROOT / 'runtime' / 'e2e' / 'p2p3-browser-report.json'
     performance = _read_json(performance_path)
     browser = _read_json(browser_path)
+    p1_browser = _read_json(p1_browser_path)
+    p1_openapi = _read_json(p1_openapi_path)
+    p1_refresh = _read_json(p1_refresh_path)
+    p2p3_browser = _read_json(p2p3_browser_path)
     manifest['evidence'] = {
         'performanceSmoke': {
             'path': 'runtime/performance-smoke.json',
@@ -204,6 +217,27 @@ def main() -> int:
                 for row in browser.get('scenarios', []) if isinstance(row, dict)
             ],
             'latestApiRerun': browser.get('latestApiRerun'),
+        },
+        'p1BrowserReport': {
+            'path': 'runtime/e2e/p1-browser-report.json',
+            'ok': bool(p1_browser.get('ok', p1_browser.get('allPassed'))),
+            'scenarios': p1_browser.get('scenarios', p1_browser.get('checks', [])),
+        },
+        'p1OpenApiSnapshot': {
+            'path': 'runtime/openapi-p1-snapshot.json',
+            'allRequiredPresent': bool(p1_openapi.get('allRequiredPresent')),
+            'routes': p1_openapi.get('routes', p1_openapi.get('requiredRoutes', [])),
+            'health': p1_openapi.get('health'),
+        },
+        'p1ApiRefresh': {
+            'path': 'runtime/p1-api-refresh.json',
+            'health': p1_refresh.get('health'),
+            'routes': p1_refresh.get('routes', []),
+        },
+        'p2p3BrowserReport': {
+            'path': 'runtime/e2e/p2p3-browser-report.json',
+            'ok': bool(p2p3_browser.get('ok', p2p3_browser.get('allPassed'))),
+            'scenarios': p2p3_browser.get('scenarios', p2p3_browser.get('checks', [])),
         },
     }
     output = Path(args.output)

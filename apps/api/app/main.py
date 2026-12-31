@@ -43,8 +43,11 @@ from app.api.entry import router as entry_router
 from app.api.copilot import router as copilot_router
 from app.api.walkins import router as walkins_router
 from app.api.distribution import router as distribution_router
+from app.api.channel_policy import router as channel_policy_router
+from app.api.privacy_governance import router as privacy_governance_router
 from app.api.settlements import router as settlements_router
 from app.api.team_ops import router as team_ops_router
+from app.api.frontdesk import router as frontdesk_router
 from app.api.journey import router as journey_router
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -59,8 +62,11 @@ app.include_router(copilot_router)
 app.include_router(entry_router)
 app.include_router(walkins_router)
 app.include_router(distribution_router)
+app.include_router(channel_policy_router)
+app.include_router(privacy_governance_router)
 app.include_router(settlements_router)
 app.include_router(team_ops_router)
+app.include_router(frontdesk_router)
 app.include_router(journey_router)
 app.include_router(promo_studio_router)
 app.include_router(draft_assist_router)

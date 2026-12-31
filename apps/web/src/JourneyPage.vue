@@ -13,6 +13,8 @@ const emit = defineEmits<{
 }>()
 const working = ref(false), error=ref(''), notice=ref('')
 const data=ref<any>(null)
+const recallCandidates=ref<any[]>([])
+const recallDrafted=ref<Record<string, boolean>>({})
 const form=ref({service:'',name:'',channel:'store',versionLabel:'首版',days:30})
 const cost=ref('0'), contact=ref('service'), target=ref<any>()
 const comment=ref(''), rating=ref(5)
@@ -28,6 +30,10 @@ async function read() {
   data.value=await api(props.token,props.mode==='visits'?'/visit-desk':'/journey/'+props.mode)
   if (props.mode==='mine') contact.value=data.value.denied?'deny':data.value.allowMarketing?'allow':'service'
   if (props.mode==='campaigns'&&!form.value.service) form.value.service=Object.keys(data.value.services)[0]||''
+  if (props.mode==='campaigns') {
+    const recall=await api(props.token,'/retention/recall-candidates').catch(()=>({items:[]}))
+    recallCandidates.value=recall.items||[]
+  }
 }
 async function run(fn:()=>Promise<void>) {
   if(working.value)return
@@ -37,13 +43,14 @@ async function run(fn:()=>Promise<void>) {
   finally { working.value=false }
 }
 function refresh(){void run(read)}
-function save(prompt:string,url:string,payload:Record<string,unknown>,done:string) {
+function save(prompt:string,url:string,payload:Record<string,unknown>,done:string,after?:()=>void) {
   if(!window.confirm(prompt))return
   void run(async()=>{
     await api(props.token,url,{...payload,confirmed:true})
     notice.value=done
     target.value=null
     await read()
+    after?.()
   })
 }
 function campaignUrl(item:any) {
@@ -63,6 +70,14 @@ function create() {
   if(!costValid.value||!form.value.service)return
   const item={...form.value,costFen:Math.round(Number(cost.value)*100),key:newKey('source')}
   save('核对项目、渠道及成本后生成独立链接？不会自动发布。','/journey/campaigns',item,'活动已创建，可复制入口。')
+}
+function draftRecall(item:any) {
+  if (recallDrafted.value[item.customer]) return
+  save('确认生成「'+item.name+'」的站内复约草稿？不会自动外发。',
+       '/retention/recall-draft/'+item.customer,
+       {note:'由门店经营台生成，发送前请再次核对联系许可。'},
+       '复约草稿已生成。',
+       ()=>{ recallDrafted.value={...recallDrafted.value,[item.customer]:true} })
 }
 function open(item:any){
   target.value=item
@@ -140,6 +155,12 @@ onMounted(refresh)
     <input v-if="canPublish&&c.status==='active'" readonly aria-label="活动入口" :value="campaignUrl(c)" @focus="($event.target as HTMLInputElement).select()">
    </article>
    <AttributionPanel v-if="canPublish" :token="token" />
+   <article v-if="canPublish&&recallCandidates.length" class="panel recall-panel">
+    <div class="j-flex"><div><h2>AI 复约候选</h2><p>仅展示已完成服务且允许营销联系的顾客。生成的是站内草稿，不会自动发送。</p></div><span class="status-tag">{{recallCandidates.length}} 位</span></div>
+    <div v-for="item in recallCandidates" :key="item.customer" class="j-item">
+     <div class="j-flex"><div><b>{{item.name}} · {{item.serviceName}}</b><p>{{item.completedAt.slice(0,16).replace('T',' ')}}　建议 {{item.dueDate}} 复约</p><div class="recall-badges"><span class="status-tag">已完成服务</span><span class="status-tag recall-allowed">允许营销联系</span><span class="status-tag">站内草稿</span></div></div><button :disabled="working||recallDrafted[item.customer]" @click="draftRecall(item)">{{recallDrafted[item.customer]?'已生成草稿':'生成草稿'}}</button></div>
+    </div>
+   </article>
   </template>
   <template v-if="data && mode==='visits'">
     <WalkinQueue :token="token" @book="emit('book',$event)"/>
@@ -180,4 +201,5 @@ onMounted(refresh)
 .j-facts b{display:block;overflow-wrap:anywhere;font-size:19px}
 .journey form:not(.panel){margin-top:16px}.journey form button+button{margin-left:10px}
 @media(max-width:760px){.j-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.journey .panel{padding:16px}.journey{gap:14px}}
+.recall-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.recall-badges .status-tag{font-size:11px;padding:3px 7px}.recall-allowed{background:#edf7f1;color:#2d6e58}
 </style>

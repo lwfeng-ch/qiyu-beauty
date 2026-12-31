@@ -9,7 +9,7 @@ from app.auth import identity
 from app.db import Session
 from app.db.models import Appointment, Person
 from app.db.operations import OperationRecord
-from app.services import booking, journey, publishing, reception, role_mapping, visit_desk
+from app.services import booking, followup_ai, journey, publishing, reception, role_mapping, visit_desk
 
 router = APIRouter(tags=['门店服务与跟进'])
 
@@ -70,6 +70,10 @@ class ExceptionRecord(Decision):
     actualEnd: AwareDatetime | None = None
     summary: str = Field(default='',max_length=500)
     aftercare: str = Field(default='',max_length=500)
+
+
+class RecallDraft(Decision):
+    note: str = Field(default='', max_length=240)
 
 
 @router.get('/journey/mine')
@@ -153,6 +157,24 @@ def delegate(pid: str, body: Delegation, a=Depends(identity)):
 def assign(tid: str, body: Assignment, a=Depends(identity)):
     with Session.begin() as s:
         return reception.assign(s,a,tid,body)
+
+
+@router.get('/reception/sla')
+def reception_sla(a=Depends(identity)):
+    with Session() as s:
+        return followup_ai.sla_queue(s, a)
+
+
+@router.get('/retention/recall-candidates')
+def recall_candidates(a=Depends(identity)):
+    with Session() as s:
+        return followup_ai.recall_candidates(s, a)
+
+
+@router.post('/retention/recall-draft/{cid}')
+def recall_draft(cid: str, body: RecallDraft, a=Depends(identity)):
+    with Session.begin() as s:
+        return followup_ai.draft_recall(s, a, cid, body.note)
 
 
 @router.get('/visit-desk')

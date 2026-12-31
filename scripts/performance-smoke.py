@@ -92,6 +92,7 @@ def main() -> int:
             report["assistantMode"] = health_data.get("assistant")
             manager = login(client, "DEMO_M1")
             customer = login(client, "DEMO_C1")
+            frontdesk = login(client, "DEMO_F1")
 
             report["measurements"].append(measure(
                 "copilot.home", lambda: timed_call(client, "GET", "/copilot/home", headers=manager), ITERATIONS
@@ -150,6 +151,30 @@ def main() -> int:
                 })
             report["measurements"].append(measure(
                 "growth.attribution", lambda: timed_call(client, "GET", "/growth/attribution", headers=manager), ITERATIONS
+            ))
+            report["measurements"].append(measure(
+                "frontdesk.preview",
+                lambda: timed_call(
+                    client, "POST", "/frontdesk/preview", headers=frontdesk,
+                    json_body={"text": "顾客到了，做眼周护理"},
+                ),
+                ITERATIONS,
+            ))
+            report["measurements"].append(measure(
+                "reception.sla",
+                lambda: timed_call(client, "GET", "/reception/sla", headers=manager), ITERATIONS
+            ))
+            report["measurements"].append(measure(
+                "retention.recall_candidates",
+                lambda: timed_call(client, "GET", "/retention/recall-candidates", headers=manager), ITERATIONS
+            ))
+            report["measurements"].append(measure(
+                "channel_policy.check",
+                lambda: timed_call(
+                    client, "POST", "/channel-policy/check", headers=manager,
+                    json_body={"operation": "read", "channel": "mock"},
+                ),
+                ITERATIONS,
             ))
     except Exception as exc:
         report["fatalError"] = type(exc).__name__ + ": " + str(exc)[:300]

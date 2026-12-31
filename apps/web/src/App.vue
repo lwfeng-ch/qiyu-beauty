@@ -4,6 +4,7 @@ import Schedule from './Schedule.vue'
 import Workbench from './Workbench.vue'
 import TaskNavigation from './TaskNavigation.vue'
 import ReceptionTools from './ReceptionTools.vue'
+import StaffPrepPanel from './StaffPrepPanel.vue'
 import GuestEntry from './GuestEntry.vue'
 import AssistantDock from './AssistantDock.vue'
 import SectionMeter from './SectionMeter.vue'
@@ -14,7 +15,8 @@ const filteredChats=computed(()=>handoffs.value.filter(h=>chatFilter.value==='al
 const inboxCounts=computed(()=>[
  {label:'待认领', value:handoffs.value.filter(h=>!h.ownerId).length},
  {label:'我在接待', value:handoffs.value.filter(h=>h.ownerId===me.value?.id).length},
- {label:'其他同事接待',value:handoffs.value.filter(h=>h.ownerId&&h.ownerId!==me.value?.id).length}
+ {label:'其他同事接待',value:handoffs.value.filter(h=>h.ownerId&&h.ownerId!==me.value?.id).length},
+ {label:'等待超时',value:handoffs.value.filter(h=>h.overdue).length}
 ])
 const CopilotHome = defineAsyncComponent(() => import('./CopilotHome.vue'))
 const JourneyPage = defineAsyncComponent(() => import('./JourneyPage.vue'))
@@ -23,6 +25,8 @@ const SettlementDesk = defineAsyncComponent(() => import('./SettlementDesk.vue')
 const TeamOps = defineAsyncComponent(() => import('./TeamOps.vue'))
 const DistributionDesk = defineAsyncComponent(() => import('./DistributionDesk.vue'))
 import Concierge from './Concierge.vue'
+import CopilotPolicyPage from './CopilotPolicyPage.vue'
+import PrivacyGovernancePage from './PrivacyGovernancePage.vue'
 const BusinessBrief = defineAsyncComponent(() => import('./BusinessBrief.vue'))
 const navigation = ref<InstanceType<typeof TaskNavigation>>()
 const guide = ref<InstanceType<typeof Concierge>>()
@@ -39,7 +43,7 @@ const requestedQuestion = ref('')
 const receptionMessages = ref<Array<{ actor: string; text: string; fromGuest: boolean }>>([])
 const titleFor = (id:string) => ({
   '人工接待':'接待顾客','营销中心':'做推广','手动预约':'查档与预约','任务记录':'咨询记录',
-  '获客内容':'内容与审核','角色与主数据':'门店与项目','交易账本':'交易与对账','客户经营':'顾客管理'
+  '获客内容':'内容与审核','角色与主数据':'门店与项目','交易账本':'交易与对账','客户经营':'顾客管理','多店 AI 策略':'多店 AI 策略','隐私与数据治理':'隐私与数据治理'
 } as Record<string,string>)[id] || id
 import UiIcon from './UiIcon.vue'
 import QuoteCard from './QuoteCard.vue'
@@ -97,11 +101,13 @@ function canVisit(value:string){
  if(value==='我的档案'||value==='我的护理')return role==='customer'
  if(value==='完工结算')return role==='customer'||role==='staff'||perm('ledger.view')
  if(value==='项目资料')return me.value?.roleCode==='store_manager'&&perm('masterdata.manage')
- if(value==='到店处理')return me.value?.roleCode==='store_manager'&&me.value?.canBook
+ if(value==='到店处理')return (me.value?.roleCode==='store_manager'&&me.value?.canBook)|| (me.value?.roleCode==='front_desk'&&perm('appointment.view'))
  if(value==='团队协作')return perm('schedule.view')&&(role==='staff'||(me.value?.roleCode==='store_manager'&&perm('masterdata.manage')&&(me.value.canBook||me.value.canManageAccess||!!me.value.mappedRole)))
  if(value==='获客追踪')return perm('analytics.view')
  if(value==='平台分发')return !!me.value?.canPublish
  if(value==='人员权限')return role==='manager'&&!!me.value?.canManageAccess
+ if(value==='多店 AI 策略')return me.value?.roleCode==='store_manager'&&perm('analytics.view')
+ if(value==='隐私与数据治理')return me.value?.roleCode==='store_manager'&&perm('customer.read')
  if(value==='人员管理'||value==='操作审计')return !!me.value?.canManageAccess
  if(value==='营销中心')return !!me.value?.canPublish
  if(['手动预约','任务记录'].includes(value))return showDaily.value
@@ -465,7 +471,11 @@ onMounted(()=>safe(async()=>{
     <SettlementDesk v-if="tab==='完工结算'&&canVisit(tab)" :key="token" :token="token"/>
     <TeamOps v-if="tab==='团队协作'&&canVisit(tab)" :key="token" :token="token" :role="me.role"/>
     <ServiceProfiles v-if="tab==='项目资料'&&canVisit(tab)" :key="token" :token="token"/>
+    <CopilotPolicyPage v-if="tab==='多店 AI 策略'&&canVisit(tab)" :key="token" :token="token"/>
+    <PrivacyGovernancePage v-if="tab==='隐私与数据治理'&&canVisit(tab)" :key="token" :token="token"/>
     <DistributionDesk v-if="tab==='平台分发'&&canVisit(tab)" :key="token" :token="token" @busy="busy=$event" @compose="navigate('营销中心')"/>
+    <StaffPrepPanel v-if="tab==='到店处理'&&canVisit(tab)" :key="token+'-frontdesk'" :token="token" :role="me.role" />
+    <StaffPrepPanel v-if="tab==='工作台'&&me.role==='staff'" :key="token+'-staffprep'" :token="token" :role="me.role" />
     <JourneyPage v-if="['我的护理','到店处理','获客追踪'].includes(tab)&&canVisit(tab)" :key="token+tab"
      :mode="tab==='我的护理'?'mine':tab==='到店处理'?'visits':'campaigns'" :can-publish="!!me.canPublish" :token="token" @rebook="startRebook" @go="navigate" @book="fromQueue"/>
     <BusinessBrief v-if="tab==='经营简报' && perm('analytics.view')" :key="me.id" :token="token"/>
@@ -487,7 +497,7 @@ onMounted(()=>safe(async()=>{
        <p v-if="selected">已核对资源，预计另付 ¥{{selected.extraFen/100}}，请在下方查看核对单。</p>
        <p v-else>实际档期和卡后费用以查档结果为准。明确确认后才会预约。</p></div></div><QuoteCard v-if="selected" :quote="selected" :busy="busy" @review="review"/><p v-if="quoteResult" class="result-note">{{quoteResult.message}}</p></section>
     <section v-if="tab==='任务记录'" class="tasks-page"><div class="page-heading"><span class="eyebrow">站内接待</span><h1>咨询记录</h1><p>查看历史条件，继续未完成的咨询和预约。</p></div><div v-if="!tasks.length" class="panel empty-panel"><UiIcon name="task" :size="36"/><h3>还没有咨询任务</h3><button class="secondary" @click="navigate('工作台')">回到顾问</button></div><article v-for="t in tasks" :key="t.id" class="panel task-record"><UiIcon :name="t.human?'chat':'task'" :size="20"/><span class="status-tag">{{t.status}}</span><small>{{t.human?'人工接待':'服务咨询'}}</small><p>{{t.result.message||'打开任务查看本次沟通进度'}}</p><button class="secondary" @click="load(t)">打开任务 {{t.id.slice(0,8)}} <UiIcon name="arrow" :size="16"/></button></article></section>
-    <section v-if="tab==='人工接待'" class="human-page"><div class="page-heading"><span class="eyebrow">门店服务</span><div class="inbox-heading"><h1>人工接待</h1><button type="button" class="secondary" :disabled="inboxPending || busy" @click="syncInbox">{{inboxPending?'刷新中…':'刷新会话'}}</button></div><p>人工接待期间，自动回复已暂停。</p><p v-if="inboxError" class="error" role="alert">{{inboxError}}</p></div><SectionMeter :values="inboxCounts" title="当前会话" unit="条"/>
+    <section v-if="tab==='人工接待'" class="human-page"><div class="page-heading"><span class="eyebrow">门店服务</span><div class="inbox-heading"><h1>人工接待</h1><button type="button" class="secondary" :disabled="inboxPending || busy" @click="syncInbox">{{inboxPending?'刷新中…':'刷新会话'}}</button></div><p>人工接待期间，自动回复已暂停。超时会话优先处理，回复和结案都会留下站内回执。</p><p v-if="inboxError" class="error" role="alert">{{inboxError}}</p></div><SectionMeter :values="inboxCounts" title="当前会话" unit="条"/><div class="human-sla-strip"><strong>人工 SLA</strong><span>超时 {{inboxCounts.find(item=>item.label==='等待超时')?.value||0}} 条</span><span>待认领 {{inboxCounts.find(item=>item.label==='待认领')?.value||0}} 条</span><span>站内回复，不自动外发</span></div>
       <div class="human-layout"><div class="panel chat-queue">
       <div class="chat-tabs"><button v-for="item in [{v:'all',title:'全部'},{v:'free',title:'待接手'},{v:'mine',title:'我的'},{v:'late',title:'超时'}]" :key="item.v" :aria-pressed="chatFilter===item.v" @click="chatFilter=item.v">{{item.title}}</button></div>
       <p v-if="!filteredChats.length" class="subtle">这组会话已处理完毕。</p>
@@ -511,4 +521,6 @@ onMounted(()=>safe(async()=>{
 
 <style scoped>
 .password-gate{min-height:100vh;padding:38px clamp(20px,6vw,100px);background:#f5f7fc}.password-gate>:first-child{margin-bottom:45px}
+.human-sla-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 18px;padding:12px 15px;border:1px solid var(--elite-line,#e7e1e4);border-radius:12px;background:#fff;color:var(--color-muted);font-size:12px}.human-sla-strip strong{color:#923b51;font-size:13px}.human-sla-strip span{padding-left:12px;border-left:1px solid var(--elite-line,#e7e1e4)}
+@media(max-width:760px){.human-sla-strip{align-items:flex-start;gap:8px}.human-sla-strip span{padding-left:0;border-left:0;width:100%}}
 </style>
